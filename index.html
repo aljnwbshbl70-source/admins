@@ -323,7 +323,8 @@ button.danger:hover { background: var(--bad); color: #fff; }
 
           <div class="opt" id="o-usage">
             <button type="button" class="addbox"><span>＋</span><b>أضف طريقة الاستخدام</b><small>مثال: يوضع بعد الاستحمام على نقاط النبض</small></button>
-            <div class="optbody" hidden><label for="p-usage">طريقة الاستخدام</label><textarea id="p-usage"></textarea></div>
+            <div class="optbody" hidden><label for="p-usage">طريقة الاستخدام</label><textarea id="p-usage"></textarea>
+<label for="p-video">رابط فيديو الاستخدام (تيك توك أو انستقرام أو يوتيوب، اختياري)</label><input id="p-video" type="url" dir="ltr" placeholder="https://www.tiktok.com/..." style="margin-top:6px"></div>
           </div>
 
           <div class="opt" id="o-offer">
@@ -1245,6 +1246,7 @@ function openForm(product = null) {
   $("p-desc").value = product?.description || "";
   $("p-usage").value = product?.usage || "";
   $("p-country").value = product?.country || "";
+  $("p-video").value = product?.video || "";
   $("p-useScale").checked = !!product?.useScale;
   $("p-kiloPrice").value = product?.kiloPrice ?? "";
   $("p-kiloBox").hidden = !$("p-useScale").checked;
@@ -1282,7 +1284,7 @@ $("pForm").addEventListener("submit", async e => {
     categoryId: catId,
     categoryName: categoryObj.name || "",
     description: $("p-desc").value.trim(),
-    usage: $("p-usage").value.trim(), country: $("p-country").value.trim(), useScale: $("p-useScale").checked, kiloPrice: Number($("p-kiloPrice").value) || 0,
+    usage: $("p-usage").value.trim(), country: $("p-country").value.trim(), useScale: $("p-useScale").checked, kiloPrice: Number($("p-kiloPrice").value) || 0, video: $("p-video").value.trim(),
     images: currentImages,
     sizes,
     flavors: readFlavorsFromUI(),
@@ -1392,7 +1394,7 @@ $("p-preview").addEventListener("click", () => {
     name: $("p-name").value.trim() || "منتج تجريبي",
     categoryName: "معاينة قبل الحفظ",
     description: $("p-desc").value.trim(),
-    usage: $("p-usage").value.trim(), country: $("p-country").value.trim(), useScale: $("p-useScale").checked, kiloPrice: Number($("p-kiloPrice").value) || 0,
+    usage: $("p-usage").value.trim(), country: $("p-country").value.trim(), useScale: $("p-useScale").checked, kiloPrice: Number($("p-kiloPrice").value) || 0, video: $("p-video").value.trim(),
     images: currentImages,
     sizes,
     flavors: readFlavorsFromUI(),
