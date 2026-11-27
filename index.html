@@ -188,6 +188,9 @@ button.danger:hover { background: var(--bad); color: #fff; }
 .ctylist{position:absolute;right:0;left:0;top:100%;z-index:20;max-height:260px;overflow:auto;background:var(--card,#fff);border:1px solid var(--line,#ddd);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
 .cty-item{display:block;width:100%;text-align:right;padding:10px 12px;border:0;background:none;cursor:pointer;font:inherit;color:inherit}
 .cty-item:hover{background:var(--soft,#f5f0f2)}
+.tile-cat{display:block;width:100%;text-align:right;margin:6px 0;padding:14px;border-radius:14px;border:1px solid var(--line,#ddd);background:var(--card,#fff);font-weight:700;cursor:pointer}
+.tile-cat.main{background:linear-gradient(135deg,#8b5cf6,#f472b6);color:#fff;border:0}
+.tile-cat.sub{margin-right:18px;font-weight:600}
 </style>
 </head>
 <body>
@@ -223,6 +226,7 @@ button.danger:hover { background: var(--bad); color: #fff; }
       <button data-v="cats">📁 الأقسام والتصنيفات</button>
       <button data-v="cust">👥 الزبائن</button>
       <button data-v="mine">📦 طلباتي والتقييمات</button>
+      <button data-v="offers">📣 العروض والردود</button>
       <button data-v="fb">📨 اقتراحات وبلاغات</button>
       <button data-v="team" class="own" hidden>🔑 فريق الإدارة</button>
       <button data-v="sets">⚙️ إعدادات المتجر</button>
@@ -454,6 +458,15 @@ button.danger:hover { background: var(--bad); color: #fff; }
     <section class="view" id="v-mine" hidden><h1>طلباتي والتقييمات</h1><p class="sub">تقييم المنتجات والمندوبين وحالة الطلبات</p>
 <div class="grid2"><div class="card"><h2>⭐ تقييم المنتجات</h2><div id="ratProd" class="item-list"></div></div><div class="card"><h2>🚚 تقييم المندوبين</h2><div id="ratCour" class="item-list"></div></div></div>
 <div class="card"><h2>📦 حالة الطلبات</h2><div id="ordTrack" class="item-list"></div></div></section>
+<section class="view" id="v-offers" hidden><h1>العروض والردود</h1><p class="sub">العرض يُرسل تلقائياً عبر واتساب لكل عميل موثّق فعّل إشعار العروض أو التخفيضات</p>
+<div class="card"><h2>📣 عرض أو تخفيض جديد</h2>
+<label for="of-kind">النوع</label><select id="of-kind"><option value="offer">🎁 عرض</option><option value="discount">🏷️ تخفيض</option></select>
+<label for="of-title">العنوان</label><input id="of-title" placeholder="مثال: خصم 20% على العطارة">
+<label for="of-text">التفاصيل</label><textarea id="of-text" rows="4" placeholder="اكتب تفاصيل العرض"></textarea>
+<label for="of-link">رابط (اختياري)</label><input id="of-link" type="url" dir="ltr" placeholder="https://...">
+<button id="of-send" class="main" type="button" style="margin-top:10px">إرسال العرض للموثّقين</button></div>
+<div class="card"><h2>سجل العروض</h2><div id="ofList" class="item-list"></div></div>
+<div class="card"><h2>💬 اقتراحات تحتاج رداً</h2><div id="sgList" class="item-list"></div></div></section>
 <section class="view" id="v-team" hidden><h1>فريق الإدارة</h1><p class="sub">أنشئ حسابات دخول باسم مستخدم عربي أو إنجليزي. لإيقاف حساب احذفه من Firebase ← Authentication.</p>
       <form id="tForm" class="card"><div class="grid2"><div><label for="t-user">اسم المستخدم</label><input id="t-user" required></div><div><label for="t-pass">كلمة المرور (6 أحرف فأكثر)</label><input id="t-pass" required minlength="6"></div><div><label for="t-role">نوع الحساب</label><select id="t-role"><option value="courier">🚚 مندوب توصيل (لا يدخل الإدارة)</option><option value="admin">🔑 إداري</option></select></div></div><button class="main" type="submit" style="margin-top:14px">إضافة حساب</button></form>
       <div class="card"><div id="tList" class="item-list"></div></div></section>
@@ -521,6 +534,9 @@ button.danger:hover { background: var(--bad); color: #fff; }
         <label class="check"><input id="x-requireVerified" type="checkbox"> إلزام العميل بتأكيد رقمه عبر واتساب قبل إرسال الطلب</label>
         <label for="x-contactNumbers">أرقام التواصل المباشر مع المحل (تظهر للعميل عند متابعة الطلب — رقم في كل سطر)</label>
         <textarea id="x-contactNumbers" dir="ltr" placeholder="9665XXXXXXXX&#10;9665XXXXXXXX" style="min-height:70px"></textarea>
+        <label for="x-courierNumbers" style="margin-top:12px">🚚 أرقام المندوبين المسموح لهم بدخول صفحة المندوبين (رقم في كل سطر، ثم اسم المندوب اختيارياً)</label>
+        <textarea id="x-courierNumbers" dir="ltr" placeholder="9665XXXXXXXX سعد&#10;9665XXXXXXXX محمد" style="min-height:90px"></textarea>
+        <p style="margin:4px 0 0;font-size:12px;opacity:.7">المندوب يوثّق رقمه عبر واتساب من صفحة المندوبين، ويدخل فقط إن كان رقمه هنا. لسحب الصلاحية احذف الرقم من هنا ثم احذفه من قائمة الفريق.</p>
         <h2 style="margin-top:24px">💬 رسالة ترحيب البوت (واتساب)</h2>
         <p class="hint">تُرسل تلقائياً لأي شخص يراسل رقم المحل (نص أو صورة أو صوت)، مرة كل ساعة لكل شخص. اترك النص فارغاً لاستخدام الرسالة الجاهزة.</p>
         <div class="grid2">
@@ -693,6 +709,7 @@ function go(viewName) {
   if (viewName === "cust") loadCust();
   if (viewName === "fb") loadFb();
   if (viewName === "mine") loadMine();
+  if (viewName === "offers") loadOffers();
   if (viewName === "team") loadTeam();
 }
 
@@ -990,8 +1007,40 @@ function buildProductsQuery() {
   return query(collection(db, "products"), ...conds);
 }
 
+let treeMode = true;
+const isFiltering = () => !!($("q").value.trim() || $("fcat").value || ($("fcountry") && $("fcountry").value));
+function renderTree() {
+  treeMode = true;
+  $("moreBtn").hidden = true;
+  const card = (c, sub) => createElement("button", c.name, "tile-cat");
+  const mains = cats.filter(c => !c.parentId).sort((a, b) => (a.order || 0) - (b.order || 0));
+  const kids = [];
+  mains.forEach(m => {
+    const subs = cats.filter(c => c.parentId === m.id).sort((a, b) => (a.order || 0) - (b.order || 0));
+    const b = createElement("button", `📁 ${m.name}`, "tile-cat main");
+    b.addEventListener("click", () => openCatProducts(m.id));
+    kids.push(b);
+    subs.forEach(s => { const sb = createElement("button", `↳ ${s.name}`, "tile-cat sub"); sb.addEventListener("click", () => openCatProducts(s.id)); kids.push(sb); });
+  });
+  $("pList").replaceChildren(...(kids.length ? kids : [createElement("p", "لا توجد أقسام بعد.", "hint")]));
+}
+async function openCatProducts(id) {
+  treeMode = false;
+  $("fcat").value = id;
+  const ids = [id, ...cats.filter(c => c.parentId === id).map(c => c.id)];
+  $("pList").replaceChildren(createElement("p", "جارٍ التحميل...", "hint"));
+  const back = createElement("button", "← رجوع للأقسام", "ghost");
+  back.addEventListener("click", () => { $("fcat").value = ""; loadProducts(true); });
+  try {
+    const parts = []; for (let i = 0; i < ids.length; i += 10) parts.push(ids.slice(i, i + 10));
+    const snaps = await Promise.all(parts.map(b => getDocs(query(collection(db, "products"), where("categoryId", "in", b), limit(PAGE_SIZE * 2)))));
+    products = snaps.flatMap(s => s.docs.map(d => ({ id: d.id, ...d.data() })));
+    $("pList").replaceChildren(back, ...(products.length ? products.map(renderProductRow) : [createElement("p", "لا توجد منتجات في هذا القسم.", "hint")]));
+  } catch (err) { showToast("تعذر التحميل: " + err.message, true); }
+}
 async function loadProducts(reset = false) {
   if (reset) { products = []; lastProdDoc = null; $("pList").replaceChildren(); }
+  if (!isFiltering()) return renderTree();
   if ($("fcountry") && $("fcountry").value) return loadProductsByCountry();
   try {
     const snap = await getDocs(buildProductsQuery());
@@ -1075,10 +1124,7 @@ $("searchBtn").addEventListener("click", () => loadProducts(true));
 fillCountrySelects();
 $("p-useScale").addEventListener("change", () => { $("p-kiloBox").hidden = !$("p-useScale").checked; });
 let _pDeb = null;
-onSnapshot(collection(db, "products"), () => {
-  clearTimeout(_pDeb);
-  _pDeb = setTimeout(() => { if (!$("v-prods").hidden) loadProducts(true); }, 800);
-});
+// لا يوجد مستمع شامل للمنتجات: القائمة تُحمَّل عند فتح القسم فقط لتوفير القراءات
 $("q").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); loadProducts(true); } });
 $("fcat").addEventListener("change", () => loadProducts(true));
 $("moreBtn").addEventListener("click", () => loadProducts(false));
@@ -1534,10 +1580,10 @@ async function loadFb() {
   loadCmGrouped();
   for (const [col, id] of [["suggestions", "sugList"], ["reports", "repList"]]) {
     const box = $(id);
-    try { const s = await getDocs(collection(db, col)); const l = s.docs.sort((a, b) => (b.data().createdAt?.seconds || 0) - (a.data().createdAt?.seconds || 0));
+    try { const s = await getDocs(query(collection(db, col), orderBy("createdAt", "desc"), limit(20))); const l = s.docs;
       box.replaceChildren(...(l.length ? l.map(d => { const x = d.data(), r = createElement("div", "", "item"), inf = createElement("div", "", "info");
         inf.append(createElement("b", x.name || "زائر"), createElement("div", (x.pname ? "على منتج: " + x.pname + "\n" : "") + (x.type === "product" ? "🛍️ منتج مقترح: " : (x.type && x.type !== "general" ? "[" + x.type + "] " : "")) + x.text + (x.image ? "\n" + x.image : ""), "meta")); inf.querySelector(".meta").style.whiteSpace = "pre-wrap"; if (x.reply) inf.append(createElement("div", "↩️ " + x.reply, "meta"));
-        r.append(inf, createButton("رد", async () => { const t = prompt("اكتب الرد (يشوفه العميل):", x.reply || ""); if (t !== null) { await updateDoc(doc(db, col, d.id), { reply: t.trim() }); loadFb(); } }), createButton("حذف", async () => { await deleteDoc(doc(db, col, d.id)); loadFb(); }, "danger")); return r; }) : [createElement("p", "لا يوجد.", "hint")]));
+        r.append(inf, createButton("رد", async () => { const t = prompt("اكتب الرد (يشوفه العميل):", x.reply || ""); if (t !== null && t.trim()) { await updateDoc(doc(db, col, d.id), { reply: t.trim(), replyPending: true }); showToast("سيُرسل الرد للعميل عبر واتساب إن كان موثّقاً ✓"); loadFb(); } }), createButton("حذف", async () => { await deleteDoc(doc(db, col, d.id)); loadFb(); }, "danger")); return r; }) : [createElement("p", "لا يوجد.", "hint")]));
     } catch (e) { showToast("تعذر التحميل", true); }
   }
 }
@@ -1566,7 +1612,7 @@ async function loadMine() {
 async function loadCmGrouped() {
   const box = $("cmList");
   try {
-    const s = await getDocs(collection(db, "comments"));
+    const s = await getDocs(query(collection(db, "comments"), orderBy("createdAt", "desc"), limit(20)));
     const byP = {};
     s.docs.map(d => ({ id: d.id, ...d.data() })).sort((x, y) => (x.createdAt?.seconds || 0) - (y.createdAt?.seconds || 0)).forEach(x => {
       const pk = x.pid || x.pname || "—";
@@ -1626,6 +1672,42 @@ $("hotReset").addEventListener("click", async () => {
   try { await setDoc(doc(db, "settings", "hotreset"), { at: serverTimestamp() }); showToast("تمت إعادة تعيين الأكثر طلباً ✓"); }
   catch (e) { showToast("تعذر: " + e.message, true); }
 });
+/* ---------- العروض والردود على الاقتراحات ---------- */
+async function loadOffers() {
+  try {
+    const os = await getDocs(collection(db, "offers"));
+    const offs = os.docs.map(d => ({ id: d.id, ...d.data() })).sort((x, y) => (y.createdAt?.seconds || 0) - (x.createdAt?.seconds || 0)).slice(0, 30);
+    $("ofList").replaceChildren(...(offs.length ? offs.map(o => {
+      const it = createElement("div", "", "item"), inf = createElement("div", "", "info");
+      const st = o.sent ? `✅ أُرسل إلى ${o.sentCount || 0} (فشل ${o.failedCount || 0})` : "⏳ بانتظار الإرسال";
+      inf.append(createElement("b", `${o.kind === "discount" ? "🏷️" : "🎁"} ${o.title || ""}`), createElement("div", st, "meta"));
+      it.append(inf); return it;
+    }) : [createElement("p", "لا توجد عروض بعد.", "hint")]));
+    const ss = await getDocs(query(collection(db, "suggestions"), orderBy("createdAt", "desc"), limit(30)));
+    $("sgList").replaceChildren(...(ss.docs.length ? ss.docs.map(d => {
+      const s = d.data(), it = createElement("div", "", "item"), inf = createElement("div", "", "info");
+      inf.append(createElement("b", `${s.name || "زبون"} — ${s.phone || ""}`), createElement("div", s.text || "", "meta"));
+      if (s.reply) inf.append(createElement("div", `↩️ ردّك: ${s.reply}`, "meta"));
+      it.append(inf, createButton(s.reply ? "رد جديد" : "رد", async () => {
+        const txt = prompt("اكتب الرد على الاقتراح:");
+        if (!txt || !txt.trim()) return;
+        try { await updateDoc(doc(db, "suggestions", d.id), { reply: txt.trim(), replyPending: true }); showToast("سيُرسل الرد لصاحب الاقتراح إن كان موثّقاً ✓"); loadOffers(); }
+        catch (e) { showToast("تعذر الحفظ: " + e.message, true); }
+      }, "main"));
+      return it;
+    }) : [createElement("p", "لا توجد اقتراحات.", "hint")]));
+  } catch (e) { showToast("تعذر التحميل: " + e.message, true); }
+}
+$("of-send").addEventListener("click", async () => {
+  const title = $("of-title").value.trim(), text = $("of-text").value.trim();
+  if (!title || !text) { showToast("اكتب العنوان والتفاصيل", true); return; }
+  try {
+    await addDoc(collection(db, "offers"), { kind: $("of-kind").value, title, text, link: $("of-link").value.trim(), sent: false, createdAt: serverTimestamp() });
+    $("of-title").value = ""; $("of-text").value = ""; $("of-link").value = "";
+    showToast("تم حفظ العرض، وسيُرسل تلقائياً ✓"); loadOffers();
+  } catch (e) { showToast("تعذر الحفظ: " + e.message, true); }
+});
+
 async function loadTeam() {
   try { const rat = {}; (await getDocs(collection(db, "orders"))).docs.forEach(o => { const x = o.data(); if (x.courier && x.rating) (rat[x.courier] ??= []).push(x.rating); });
     const rt = n => rat[n] ? ` — ⭐ ${(rat[n].reduce((a, b) => a + b, 0) / rat[n].length).toFixed(1)} (${rat[n].length} تقييم)` : ""; const s = await getDocs(collection(db, "staff"));
@@ -1640,7 +1722,7 @@ $("tForm").addEventListener("submit", async e => {
   } catch (err) { showToast("تعذر الإنشاء: " + err.message, true); }
 });
 /* ---------- الإعدادات ---------- */
-const EX = [["careLive","b"],["stepImages","t"],["aboutText","t"],["privacyText","t"],["termsText","t"],["returnPolicy","t"],["annText","t"],["annOn","b"],["annBg","t"],["annImg","t"],["instructions","t"],["tutorials","t"],["heroTitle","t"],["heroSub","t"],["color","t"],["videoUrl","t"],["videoMode","t"],["cols","t"],["locMode","t"],["msgPrefix","t"],["footer","t"],["insta","t"],["vAuto","b"],["vLoop","b"],["vMute","b"],["showFeat","b"],["freeFrom","t"],["etaText","t"],["unassignedAlertMin","t"],["pickupOn","b"],["giftOn","b"],["waFloat","b"],["contactNumbers","t"],["requireVerified","b"],["logoUrl","t"],["bgImages","t"],["themesText","t"],["feeNote","t"],["welcomeText","t"],["dhikrText","t"],["districts","t"],["ownerEmail","t"],["vipOrders","t"],["vipPercent","t"],["siteUrl","t"],["shopLocation","t"],["botWelcome","t"]];
+const EX = [["careLive","b"],["stepImages","t"],["aboutText","t"],["privacyText","t"],["termsText","t"],["returnPolicy","t"],["annText","t"],["annOn","b"],["annBg","t"],["annImg","t"],["instructions","t"],["tutorials","t"],["heroTitle","t"],["heroSub","t"],["color","t"],["videoUrl","t"],["videoMode","t"],["cols","t"],["locMode","t"],["msgPrefix","t"],["footer","t"],["insta","t"],["vAuto","b"],["vLoop","b"],["vMute","b"],["showFeat","b"],["freeFrom","t"],["etaText","t"],["unassignedAlertMin","t"],["pickupOn","b"],["giftOn","b"],["waFloat","b"],["contactNumbers","t"],["courierNumbers","t"],["requireVerified","b"],["logoUrl","t"],["bgImages","t"],["themesText","t"],["feeNote","t"],["welcomeText","t"],["dhikrText","t"],["districts","t"],["ownerEmail","t"],["vipOrders","t"],["vipPercent","t"],["siteUrl","t"],["shopLocation","t"],["botWelcome","t"]];
 $("x-annFile").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; const u = await uploadImageToServer(f); if (u) { $("x-annImg").value = u; showToast("تم رفع صورة الإعلان — اضغط حفظ"); } e.target.value = ""; });
 $("x-logoFile").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; const u = await uploadImageToServer(f); if (u) { $("x-logoUrl").value = u; showToast("تم رفع الشعار — اضغط حفظ"); } e.target.value = ""; });
 $("x-bgFiles").addEventListener("change", async e => { const t = $("x-bgImages"), n = t.value.split("\n").map(x => x.trim()).filter(Boolean); for (const f of [...e.target.files]) { if (n.length >= 10) break; const u = await uploadImageToServer(f); if (u) n.push(u); } t.value = n.join("\n"); e.target.value = ""; showToast("تم رفع الخلفيات — اضغط حفظ"); });
