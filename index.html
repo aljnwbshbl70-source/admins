@@ -541,6 +541,15 @@ button.danger:hover { background: var(--bad); color: #fff; }
         <p class="hint">تُرسل تلقائياً لأي شخص يراسل رقم المحل (نص أو صورة أو صوت)، مرة كل ساعة لكل شخص. اترك النص فارغاً لاستخدام الرسالة الجاهزة.</p>
         <div class="grid2">
           <div><label for="x-siteUrl">رابط المتجر الإلكتروني</label><input id="x-siteUrl" dir="ltr" placeholder="https://astorh.us.ci"></div>
+        <label for="x-storeImage">صورة المحل (تُرسل مع الرد التلقائي للعميل على واتساب، رابط https فقط)</label><input id="x-storeImage" type="url" dir="ltr" placeholder="https://...">
+        <div class="optbody" style="margin-top:10px"><label for="x-instagram">رابط انستغرام</label><input id="x-instagram" type="url" dir="ltr" placeholder="https://www.instagram.com/...">
+        <label for="x-facebook">رابط فيسبوك</label><input id="x-facebook" type="url" dir="ltr" placeholder="https://www.facebook.com/...">
+        <label for="x-tiktokHerb">رابط تيك توك (العطارة)</label><input id="x-tiktokHerb" type="url" dir="ltr" placeholder="https://www.tiktok.com/...">
+        <label for="x-tiktokCare">رابط تيك توك (العناية)</label><input id="x-tiktokCare" type="url" dir="ltr" placeholder="https://www.tiktok.com/...">
+        <label for="x-snapchat">رابط سناب شات</label><input id="x-snapchat" type="url" dir="ltr" placeholder="https://www.snapchat.com/...">
+        <label for="x-mapHerb">موقع فرع العطارة (رابط خرائط)</label><input id="x-mapHerb" type="url" dir="ltr" placeholder="https://maps.app.goo.gl/...">
+        <label for="x-mapCare">موقع فرع العناية (رابط خرائط)</label><input id="x-mapCare" type="url" dir="ltr" placeholder="https://maps.app.goo.gl/...">
+        <label for="x-commercialReg">رقم السجل التجاري (يظهر في أسفل الموقع)</label><input id="x-commercialReg" dir="ltr" placeholder="3350131269"></div>
           <div><label for="x-shopLocation">رابط موقع المحل (خرائط قوقل)</label><input id="x-shopLocation" dir="ltr" placeholder="https://maps.app.goo.gl/..."></div>
         </div>
         <label for="x-botWelcome">نص الرسالة (اختياري)</label>
@@ -1722,7 +1731,7 @@ $("tForm").addEventListener("submit", async e => {
   } catch (err) { showToast("تعذر الإنشاء: " + err.message, true); }
 });
 /* ---------- الإعدادات ---------- */
-const EX = [["careLive","b"],["stepImages","t"],["aboutText","t"],["privacyText","t"],["termsText","t"],["returnPolicy","t"],["annText","t"],["annOn","b"],["annBg","t"],["annImg","t"],["instructions","t"],["tutorials","t"],["heroTitle","t"],["heroSub","t"],["color","t"],["videoUrl","t"],["videoMode","t"],["cols","t"],["locMode","t"],["msgPrefix","t"],["footer","t"],["insta","t"],["vAuto","b"],["vLoop","b"],["vMute","b"],["showFeat","b"],["freeFrom","t"],["etaText","t"],["unassignedAlertMin","t"],["pickupOn","b"],["giftOn","b"],["waFloat","b"],["contactNumbers","t"],["courierNumbers","t"],["requireVerified","b"],["logoUrl","t"],["bgImages","t"],["themesText","t"],["feeNote","t"],["welcomeText","t"],["dhikrText","t"],["districts","t"],["ownerEmail","t"],["vipOrders","t"],["vipPercent","t"],["siteUrl","t"],["shopLocation","t"],["botWelcome","t"]];
+const EX = [["instagram","t"],["facebook","t"],["tiktokHerb","t"],["tiktokCare","t"],["snapchat","t"],["mapHerb","t"],["mapCare","t"],["commercialReg","t"],["storeImage","t"],["careLive","b"],["stepImages","t"],["aboutText","t"],["privacyText","t"],["termsText","t"],["returnPolicy","t"],["annText","t"],["annOn","b"],["annBg","t"],["annImg","t"],["instructions","t"],["tutorials","t"],["heroTitle","t"],["heroSub","t"],["color","t"],["videoUrl","t"],["videoMode","t"],["cols","t"],["locMode","t"],["msgPrefix","t"],["footer","t"],["insta","t"],["vAuto","b"],["vLoop","b"],["vMute","b"],["showFeat","b"],["freeFrom","t"],["etaText","t"],["unassignedAlertMin","t"],["pickupOn","b"],["giftOn","b"],["waFloat","b"],["contactNumbers","t"],["courierNumbers","t"],["requireVerified","b"],["logoUrl","t"],["bgImages","t"],["themesText","t"],["feeNote","t"],["welcomeText","t"],["dhikrText","t"],["districts","t"],["ownerEmail","t"],["vipOrders","t"],["vipPercent","t"],["siteUrl","t"],["shopLocation","t"],["botWelcome","t"]];
 $("x-annFile").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; const u = await uploadImageToServer(f); if (u) { $("x-annImg").value = u; showToast("تم رفع صورة الإعلان — اضغط حفظ"); } e.target.value = ""; });
 $("x-logoFile").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; const u = await uploadImageToServer(f); if (u) { $("x-logoUrl").value = u; showToast("تم رفع الشعار — اضغط حفظ"); } e.target.value = ""; });
 $("x-bgFiles").addEventListener("change", async e => { const t = $("x-bgImages"), n = t.value.split("\n").map(x => x.trim()).filter(Boolean); for (const f of [...e.target.files]) { if (n.length >= 10) break; const u = await uploadImageToServer(f); if (u) n.push(u); } t.value = n.join("\n"); e.target.value = ""; showToast("تم رفع الخلفيات — اضغط حفظ"); });
