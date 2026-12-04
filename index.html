@@ -188,9 +188,20 @@ button.danger:hover { background: var(--bad); color: #fff; }
 .ctylist{position:absolute;right:0;left:0;top:100%;z-index:20;max-height:260px;overflow:auto;background:var(--card,#fff);border:1px solid var(--line,#ddd);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
 .cty-item{display:block;width:100%;text-align:right;padding:10px 12px;border:0;background:none;cursor:pointer;font:inherit;color:inherit}
 .cty-item:hover{background:var(--soft,#f5f0f2)}
-.tile-cat{display:block;width:100%;text-align:right;margin:6px 0;padding:14px;border-radius:14px;border:1px solid var(--line,#ddd);background:var(--card,#fff);font-weight:700;cursor:pointer}
-.tile-cat.main{background:linear-gradient(135deg,#8b5cf6,#f472b6);color:#fff;border:0}
-.tile-cat.sub{margin-right:18px;font-weight:600}
+/* ===== مربعات وأقسام ===== */
+.boxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}
+.bx{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:8px;border-radius:16px;text-align:center;min-width:0}
+.bx img,.bx .ph{width:100%;aspect-ratio:1;object-fit:contain;border-radius:12px;background:var(--soft);display:grid;place-items:center;font-size:2rem}
+.bx b{overflow-wrap:anywhere;line-height:1.4}
+.stabs{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-bottom:14px}
+.stabs button{flex-direction:column;gap:2px;padding:12px 6px}
+.stabs button.on,.otabs button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.otabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:10px}.otabs button{white-space:nowrap;flex:none}
+.panel h2{margin-top:0}
+.ocard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:6px}
+.ocard .r{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+.pics{display:flex;gap:8px;flex-wrap:wrap}.pics img{width:90px;height:90px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.info b{white-space:normal!important;overflow:visible!important;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -224,6 +235,8 @@ button.danger:hover { background: var(--bad); color: #fff; }
       <button data-v="prods">🛍️ إدارة المنتجات</button>
       <button data-v="orders">📦 الطلبات والمبيعات</button>
       <button data-v="cats">📁 الأقسام والتصنيفات</button>
+      <button data-v="brands">♕ الماركات</button>
+      <button data-v="guides">📘 تعليمات الاستخدام</button>
       <button data-v="cust">👥 الزبائن</button>
       <button data-v="mine">📦 طلباتي والتقييمات</button>
       <button data-v="offers">📣 العروض والردود</button>
@@ -304,6 +317,7 @@ button.danger:hover { background: var(--bad); color: #fff; }
 
           <input id="p-name" class="big" placeholder="اسم المنتج — مثال: مخمرية الملكة بالعود" required>
           <select id="p-cat" required style="margin-top:10px"></select>
+          <select id="p-brand" style="margin-top:10px"><option value="">بدون ماركة</option></select>
             <label class="check" style="margin-top:10px"><input id="p-useScale" type="checkbox"> استخدام الميزان لهذا المنتج (يُباع بالمبلغ)</label>
             <div id="p-kiloBox" hidden><label for="p-kiloPrice">سعر الكيلو (ريال)</label><input id="p-kiloPrice" type="number" step="any" min="0"></div>
             <div class="ctybox" style="position:relative;margin-top:10px">
@@ -380,26 +394,14 @@ button.danger:hover { background: var(--bad); color: #fff; }
     <section class="view" id="v-orders" hidden>
       <h1>الطلبات والمبيعات</h1>
       <p class="sub">متابعة الطلبات وتحديث حالتها</p>
-      <div class="card">
-        <p class="hint" id="o-sum"></p>
-        <div class="grid2">
-          <div>
-            <label for="o-status">تصفية حسب حالة الطلب</label>
-            <select id="o-status">
-              <option value="">جميع الطلبات</option>
-              <option value="new">طلبات جديدة</option>
-              <option value="buying">جاري الشراء</option><option value="bought">تم الشراء</option><option value="preparing">قيد التجهيز</option>
-              <option value="delivering">خرج للتوصيل</option>
-              <option value="done">تم التسليم والإنهاء</option>
-              <option value="cancelled">طلبات ملغاة</option>
-            </select>
-          </div>
-          <div style="display:flex; align-items:flex-end;">
-            <input id="o-q" placeholder="🔍 بحث بالاسم أو الجوال" style="margin-left:8px"><button type="button" class="secondary" id="oRefresh">🔄 تحديث الطلبات</button>
-            <input id="o-from" type="date" title="من تاريخ" style="margin-right:8px"><input id="o-to" type="date" title="إلى تاريخ" style="margin-right:4px"><button type="button" class="secondary" id="oExport" style="margin-right:8px">⬇️ تصدير Excel</button>
-          </div>
-        </div>
-      </div>
+      <div class="otabs" id="otabs"></div>
+      <input id="o-q" type="search" placeholder="🔍 بحث بالاسم أو الجوال أو الحي" style="margin-bottom:10px">
+      <details class="card" style="padding:12px"><summary style="cursor:pointer;font-weight:700">⚙️ تصفية بالتاريخ وتصدير</summary>
+        <div class="grid2"><div><label for="o-from">من تاريخ</label><input id="o-from" type="date"></div><div><label for="o-to">إلى تاريخ</label><input id="o-to" type="date"></div></div>
+        <div class="acts" style="margin-top:10px"><button type="button" class="secondary" id="oRefresh">🔄 تحديث</button><button type="button" class="secondary" id="oExport">⬇️ تصدير Excel</button></div>
+        <select id="o-status" hidden><option value=""></option><option value="new"></option><option value="buying"></option><option value="bought"></option><option value="preparing"></option><option value="delivering"></option><option value="done"></option><option value="cancelled"></option></select>
+      </details>
+      <p class="hint" id="o-sum"></p>
       <div class="card">
         <h2>سجل الطلبات</h2>
         <div id="oList" class="item-list"></div>
@@ -470,129 +472,101 @@ button.danger:hover { background: var(--bad); color: #fff; }
 <section class="view" id="v-team" hidden><h1>فريق الإدارة</h1><p class="sub">أنشئ حسابات دخول باسم مستخدم عربي أو إنجليزي. لإيقاف حساب احذفه من Firebase ← Authentication.</p>
       <form id="tForm" class="card"><div class="grid2"><div><label for="t-user">اسم المستخدم</label><input id="t-user" required></div><div><label for="t-pass">كلمة المرور (6 أحرف فأكثر)</label><input id="t-pass" required minlength="6"></div><div><label for="t-role">نوع الحساب</label><select id="t-role"><option value="courier">🚚 مندوب توصيل (لا يدخل الإدارة)</option><option value="admin">🔑 إداري</option></select></div></div><button class="main" type="submit" style="margin-top:14px">إضافة حساب</button></form>
       <div class="card"><div id="tList" class="item-list"></div></div></section>
+    <section class="view" id="v-brands" hidden>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1>الماركات</h1><button type="button" class="secondary" id="brAdd">＋ ماركة جديدة</button></div>
+      <input id="brQ" type="search" placeholder="🔍 ابحث عن ماركة" style="margin-bottom:12px">
+      <div id="brGrid" class="boxgrid"></div>
+    </section>
+    <section class="view" id="v-guides" hidden>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1>تعليمات الاستخدام</h1><button type="button" class="secondary" id="gdAdd">＋ تعليمات جديدة</button></div>
+      <p class="sub">كل قسم (فيديو، الشراء، التوصيل...) يظهر للزبون منفصلاً</p>
+      <div id="gdList"></div>
+    </section>
+
     <section class="view" id="v-sets" hidden>
-      <h1>إعدادات المتجر العامة</h1>
-      <p class="sub">التحكم ببيانات المتجر والتوصيل والواتساب</p>
-      <form id="sForm" class="card">
-        <h2>معلومات المتجر والتواصل</h2>
-        <div class="grid2">
-          <div><label for="s-storeName">اسم المتجر</label><input id="s-storeName" required></div>
-          <div>
-            <label for="s-whatsapp">رقم الواتساب لاستلام الطلبات</label>
-            <input id="s-whatsapp" dir="ltr" inputmode="numeric" placeholder="9665XXXXXXXX" required>
-            <p class="hint">الصيغة الدولية بدون صفر وبدون علامة (+)</p>
-          </div>
-        </div>
-        <label for="s-notice">إعلان أو تنبيه أعلى الصفحة الرئيسية (اختياري)</label>
-        <input id="s-notice" placeholder="مثال: خصم 20% بمناسبة الموسم!">
-
-        <h2 style="margin-top:24px">إعدادات الطلبات والتوصيل</h2>
-        <div class="grid2">
+      <h1>إعدادات المتجر</h1>
+      <p class="sub">اختر القسم، عدّل، ثم احفظ</p>
+      <div class="stabs" id="stabs"><button type="button" data-p="store" class="on"><span>🏬</span>المتجر</button><button type="button" data-p="delivery" class=""><span>🚚</span>التوصيل</button><button type="button" data-p="orders" class=""><span>🧾</span>الطلبات</button><button type="button" data-p="look" class=""><span>🎨</span>الواجهة</button><button type="button" data-p="media" class=""><span>🎬</span>الإعلان والفيديو</button><button type="button" data-p="bot" class=""><span>💬</span>البوت والمندوبون</button><button type="button" data-p="texts" class=""><span>📄</span>النصوص والسياسات</button><button type="button" data-p="tools" class=""><span>🧰</span>أدوات</button></div>
+      <form id="sForm" class="card" novalidate>
+        <div class="panel" data-p="store"><h2>🏬 المتجر</h2>
+          <div><label for="s-storeName">اسم المتجر</label><input id="s-storeName" ></div>
+          <div><label for="s-whatsapp">واتساب استلام الطلبات</label><input id="s-whatsapp" dir="ltr" inputmode="numeric" placeholder="9665XXXXXXXX"></div>
           <div><label for="s-city">المدينة المخدومة</label><input id="s-city" placeholder="حائل"></div>
+          <div><label for="s-notice">تنبيه أعلى الصفحة (اختياري)</label><input id="s-notice" ></div>
+          <div><label for="x-shopLocation">رابط موقع المحل</label><input id="x-shopLocation" dir="ltr"></div>
+          <div><label for="x-siteUrl">رابط المتجر</label><input id="x-siteUrl" dir="ltr"></div>
+          <div><label for="x-ownerEmail">إيميل المالك (يظهر له قسم الفريق)</label><input id="x-ownerEmail" dir="ltr"></div>
+        </div>
+        <div class="panel" data-p="delivery" hidden><h2>🚚 التوصيل</h2>
+          <label class="check"><input id="s-deliveryOpen" type="checkbox"> استقبال الطلبات مفعّل</label>
+          <div><label for="s-closedMsg">رسالة المتجر مغلق</label><input id="s-closedMsg" ></div>
+          <div><label for="x-freeFrom">التوصيل مجاني من مبلغ (ر.س)</label><input id="x-freeFrom" value="100" type="number" inputmode="decimal" placeholder="100"></div>
+          <div><label for="x-discFrom">خصم التوصيل لما يزيد الطلب عن (ر.س)</label><input id="x-discFrom" value="50" type="number" inputmode="decimal" placeholder="50"></div>
+          <div><label for="x-discPct">نسبة خصم التوصيل %</label><input id="x-discPct" value="20" type="number" inputmode="decimal" placeholder="20"></div>
+          <div><label for="s-deliveryFee">رسوم احتياطية لحي غير معروف</label><input id="s-deliveryFee" type="number" inputmode="decimal"></div>
+          <div><label for="x-districtList">الأحياء وأسعارها (سطر لكل حي: الحي|السعر)</label><textarea id="x-districtList" style="min-height:260px">برزان|5&#10;لبدة|5&#10;المحطة|5&#10;العزيزية|5&#10;الزبارة|5&#10;المطار|10&#10;الجامعيين|10&#10;الوسيطاء|10&#10;الخماشية|10&#10;السمراء|10&#10;شراف|10&#10;صلاح الدين|10&#10;أعيرف|10&#10;العليا|10&#10;الزهرة|10&#10;النقرة|15&#10;صديان|15&#10;النفل|15&#10;النعام|15&#10;الخزامى|15&#10;المروج|15&#10;الأندلس|15&#10;غرناطة|15&#10;قرطبة|15&#10;إشبيليا|15&#10;الأثير|15&#10;الرصف|15&#10;المنار|15&#10;الريان|15&#10;الورود|15&#10;الفيحاء|15&#10;الشفاء|15&#10;المطار الجديد|15&#10;مشار|20&#10;المغواة|20&#10;عقدة|20&#10;قفار|20&#10;البحيرة|20&#10;مغيضة|20&#10;الوادي|20&#10;النخيل|20&#10;المرسلات|20&#10;المملكة|20&#10;الروابي|20&#10;الربوة|20&#10;الجبل|20&#10;الياسمين|20&#10;السويفلة|20&#10;المدائن|20&#10;الخليج|20&#10;ضاحية الملك فهد|20&#10;اللقيطة|20&#10;المصيف|20&#10;الجثامية|25&#10;مريفق|25&#10;بدائع مريفق|25&#10;نقبين|25&#10;البوادي|25&#10;سفانة|25&#10;الودي|25&#10;درة الودي|25&#10;لؤلؤة قفار|25&#10;لؤلؤة الخزامى|25&#10;درة مشار|25&#10;الرعيلة|25&#10;عانقة|25&#10;حدري البلاد|25&#10;البزيعي|25&#10;الفروسية|25&#10;اليمامة|25&#10;الفجر|25&#10;الوفاء|25&#10;الكوثر|25&#10;غياض|25&#10;القيروان|25&#10;الرمال|25&#10;البازمين|25&#10;النصية|25&#10;السحاب|25&#10;التلال|25&#10;أركان|25&#10;الشروق|25&#10;الأنوار|25&#10;المجد|25&#10;التعاون|25&#10;الازدهار|25&#10;الزهور|25&#10;حطين|25&#10;قصر العشروات|25&#10;سماح|25</textarea></div>
+          <div><label for="x-feeNote">ملاحظة التوصيل</label><input id="x-feeNote" ></div>
+          <div><label for="x-etaText">وقت التوصيل المتوقع</label><input id="x-etaText" ></div>
+          <div><label for="s-fromTime">بداية التوصيل</label><input id="s-fromTime" type="time"></div>
+          <div><label for="s-toTime">نهاية التوصيل</label><input id="s-toTime" type="time"></div>
+        </div>
+        <div class="panel" data-p="orders" hidden><h2>🧾 الطلبات</h2>
           <div><label for="s-minOrder">الحد الأدنى للطلب (ر.س)</label><input id="s-minOrder" type="number" inputmode="decimal"></div>
-          <div><label for="s-deliveryFee">رسوم التوصيل (ر.س)</label><input id="s-deliveryFee" type="number" inputmode="decimal"></div>
-          <div><label class="check" style="margin-top:36px;"><input id="s-deliveryOpen" type="checkbox"> التوصيل متاح واستقبال الطلبات نشط</label></div>
-        </div>
-        <div class="grid2" style="margin-top:10px;">
-          <div><label for="s-fromTime">وقت بدء استقبال التوصيل</label><input id="s-fromTime" type="time"></div>
-          <div><label for="s-toTime">وقت نهاية التوصيل</label><input id="s-toTime" type="time"></div>
-        </div>
-        <label for="s-closedMsg">رسالة المتجر مغلق</label>
-        <input id="s-closedMsg" placeholder="عذراً، المتجر مغلق حالياً ونستقبل الطلبات قريباً!">
-        <h2 style="margin-top:24px">🎬 الفيديو والإعلان</h2>
-        <p class="hint">ألصق رابط يوتيوب أو فيميو أو رابط مباشر لملف mp4</p>
-        <div class="grid2">
-          <div><label for="x-videoUrl">رابط الفيديو</label><input id="x-videoUrl" dir="ltr" placeholder="https://youtu.be/..."></div>
-          <div><label for="x-videoMode">مكان عرض الفيديو</label><select id="x-videoMode"><option value="off">بدون فيديو</option><option value="hero">أعلى الصفحة الرئيسية</option><option value="popup">نافذة منبثقة عند الدخول</option></select></div>
-          <div><label class="check"><input id="x-vAuto" type="checkbox"> تشغيل تلقائي</label></div>
-          <div><label class="check"><input id="x-vMute" type="checkbox"> بدون صوت (مطلوب للتشغيل التلقائي)</label></div>
-          <div><label class="check"><input id="x-vLoop" type="checkbox"> تكرار الفيديو</label></div>
-          <div><label class="check"><input id="x-showFeat" type="checkbox"> إظهار قسم المنتجات المميزة</label></div>
-        </div>
-
-        <h2 style="margin-top:24px">🎨 واجهة المتجر</h2>
-        <div class="grid2">
-          <div><label for="x-heroTitle">عنوان الواجهة</label><input id="x-heroTitle" placeholder="أهلاً بك في أسطورة العروس"></div>
-          <div><label for="x-heroSub">النص تحت العنوان</label><input id="x-heroSub" placeholder="اختاري منتجاتك واطلبي مباشرة"></div>
-          <div><label for="x-color">لون المتجر الرئيسي</label><input id="x-color" type="color" value="#8e2a52" style="height:46px;padding:4px"></div>
-          <div><label for="x-cols">عدد المنتجات في الصف (جوال)</label><select id="x-cols"><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6" selected>6</option></select></div>
           <div><label for="x-locMode">طلب موقع الزبون</label><select id="x-locMode"><option value="optional">اختياري</option><option value="required">إجباري</option><option value="off">بدون</option></select></div>
-          <div><label for="x-msgPrefix">عنوان رسالة الطلب (قروب المندوبين)</label><input id="x-msgPrefix" placeholder="🛍️ *طلب جديد*"></div>
-          <div><label for="x-footer">نص أسفل الصفحة</label><input id="x-footer" placeholder="جميع الحقوق محفوظة"></div>
-          <div><label for="x-insta">رابط انستقرام / سناب</label><input id="x-insta" dir="ltr" placeholder="https://instagram.com/..."></div>
+          <label class="check"><input id="x-requireVerified" type="checkbox"> إلزام توثيق الرقم قبل الطلب</label>
+          <label class="check"><input id="x-pickupOn" type="checkbox"> السماح بالاستلام من المحل</label>
+          <label class="check"><input id="x-giftOn" type="checkbox"> خيار الطلب كهدية</label>
+          <div><label for="x-unassignedAlertMin">تنبيه إذا بقي الطلب بلا مندوب (دقائق، 0 = إيقاف)</label><input id="x-unassignedAlertMin" type="number"></div>
+          <div><label for="x-vipOrders">عدد الطلبات ليصير العميل مميزاً</label><input id="x-vipOrders" type="number"></div>
+          <div><label for="x-vipPercent">خصم العميل المميز %</label><input id="x-vipPercent" type="number"></div>
         </div>
-
-        <h2 style="margin-top:24px">🖼️ الشعار والخلفية والثيمات</h2>
-        <div class="grid2">
+        <div class="panel" data-p="look" hidden><h2>🎨 الواجهة</h2>
+          <div><label for="x-heroTitle">عنوان الواجهة</label><input id="x-heroTitle" placeholder="أهلاً بك في أسطورة العروس"></div>
+          <div><label for="x-heroSub">النص تحت العنوان</label><input id="x-heroSub" ></div>
+          <div><label for="x-color">لون المتجر</label><input id="x-color" type="color" value="#8e2a52" style="height:46px;padding:4px"></div>
+          <div><label for="x-cols">عدد المنتجات في الصف</label><select id="x-cols"><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6" selected>6</option></select></div>
           <div><label for="x-logoFile">رفع الشعار</label><input id="x-logoFile" type="file" accept="image/*"><input id="x-logoUrl" dir="ltr" placeholder="رابط الشعار" style="margin-top:6px"></div>
-          <div><label for="x-bgFiles">خلفيات الموقع (حتى 10 صور)</label><input id="x-bgFiles" type="file" accept="image/*" multiple><textarea id="x-bgImages" dir="ltr" placeholder="رابط في كل سطر" style="margin-top:6px;min-height:70px"></textarea></div>
+          <div><label for="x-bgFiles">خلفيات الموقع (حتى 10)</label><input id="x-bgFiles" type="file" accept="image/*" multiple><textarea id="x-bgImages" dir="ltr" placeholder="رابط في كل سطر" style="margin-top:6px"></textarea></div>
+          <div><label for="x-themesText">ثيمات إضافية (الاسم|#لون)</label><textarea id="x-themesText" dir="ltr"></textarea></div>
+          <div><label for="x-footer">نص أسفل الصفحة</label><input id="x-footer" ></div>
+          <div><label for="x-insta">رابط انستقرام / سناب</label><input id="x-insta" dir="ltr"></div>
+          <label class="check"><input id="x-showFeat" type="checkbox"> إظهار المنتجات المميزة</label>
+          <label class="check"><input id="x-careLive" type="checkbox"> عرض قسم العناية للزبائن</label>
+          <label class="check"><input id="x-waFloat" type="checkbox"> زر واتساب عائم</label>
         </div>
-        <label for="x-themesText">ثيمات إضافية (سطر لكل ثيم: الاسم|#لون)</label>
-        <textarea id="x-themesText" dir="ltr" placeholder="ليلكي|#9b5de5&#10;برتقالي|#e8590c" style="min-height:70px"></textarea>
-
-        <h2 style="margin-top:24px">📲 توثيق الأرقام والتواصل</h2>
-        <label class="check"><input id="x-requireVerified" type="checkbox"> إلزام العميل بتأكيد رقمه عبر واتساب قبل إرسال الطلب</label>
-        <label for="x-contactNumbers">أرقام التواصل المباشر مع المحل (تظهر للعميل عند متابعة الطلب — رقم في كل سطر)</label>
-        <textarea id="x-contactNumbers" dir="ltr" placeholder="9665XXXXXXXX&#10;9665XXXXXXXX" style="min-height:70px"></textarea>
-        <label for="x-courierNumbers" style="margin-top:12px">🚚 أرقام المندوبين المسموح لهم بدخول صفحة المندوبين (رقم في كل سطر، ثم اسم المندوب اختيارياً)</label>
-        <textarea id="x-courierNumbers" dir="ltr" placeholder="9665XXXXXXXX سعد&#10;9665XXXXXXXX محمد" style="min-height:90px"></textarea>
-        <p style="margin:4px 0 0;font-size:12px;opacity:.7">المندوب يوثّق رقمه عبر واتساب من صفحة المندوبين، ويدخل فقط إن كان رقمه هنا. لسحب الصلاحية احذف الرقم من هنا ثم احذفه من قائمة الفريق.</p>
-        <h2 style="margin-top:24px">💬 رسالة ترحيب البوت (واتساب)</h2>
-        <p class="hint">تُرسل تلقائياً لأي شخص يراسل رقم المحل (نص أو صورة أو صوت)، مرة كل ساعة لكل شخص. اترك النص فارغاً لاستخدام الرسالة الجاهزة.</p>
-        <div class="grid2">
-          <div><label for="x-siteUrl">رابط المتجر الإلكتروني</label><input id="x-siteUrl" dir="ltr" placeholder="https://astorh.us.ci"></div>
-        <label for="x-storeImage">صورة المحل (تُرسل مع الرد التلقائي للعميل على واتساب، رابط https فقط)</label><input id="x-storeImage" type="url" dir="ltr" placeholder="https://...">
-        <div class="optbody" style="margin-top:10px"><label for="x-instagram">رابط انستغرام</label><input id="x-instagram" type="url" dir="ltr" placeholder="https://www.instagram.com/...">
-        <label for="x-facebook">رابط فيسبوك</label><input id="x-facebook" type="url" dir="ltr" placeholder="https://www.facebook.com/...">
-        <label for="x-tiktokHerb">رابط تيك توك (العطارة)</label><input id="x-tiktokHerb" type="url" dir="ltr" placeholder="https://www.tiktok.com/...">
-        <label for="x-tiktokCare">رابط تيك توك (العناية)</label><input id="x-tiktokCare" type="url" dir="ltr" placeholder="https://www.tiktok.com/...">
-        <label for="x-snapchat">رابط سناب شات</label><input id="x-snapchat" type="url" dir="ltr" placeholder="https://www.snapchat.com/...">
-        <label for="x-mapHerb">موقع فرع العطارة (رابط خرائط)</label><input id="x-mapHerb" type="url" dir="ltr" placeholder="https://maps.app.goo.gl/...">
-        <label for="x-mapCare">موقع فرع العناية (رابط خرائط)</label><input id="x-mapCare" type="url" dir="ltr" placeholder="https://maps.app.goo.gl/...">
-        <label for="x-commercialReg">رقم السجل التجاري (يظهر في أسفل الموقع)</label><input id="x-commercialReg" dir="ltr" placeholder="3350131269"></div>
-          <div><label for="x-shopLocation">رابط موقع المحل (خرائط قوقل)</label><input id="x-shopLocation" dir="ltr" placeholder="https://maps.app.goo.gl/..."></div>
+        <div class="panel" data-p="media" hidden><h2>🎬 الإعلان والفيديو</h2>
+          <label class="check"><input id="x-annOn" type="checkbox"> تفعيل الإعلان المنبثق</label>
+          <div><label for="x-annText">نص الإعلان</label><textarea id="x-annText" rows="6"></textarea></div>
+          <div><label for="x-annBg">رابط خلفية الإعلان</label><input id="x-annBg" ></div>
+          <div><label for="x-annImg">رابط صورة الإعلان</label><input id="x-annImg" ></div>
+          <div><label for="x-annFile">أو ارفع صورة الإعلان</label><input id="x-annFile" type="file" accept="image/*"></div>
+          <div><label for="x-videoUrl">رابط الفيديو</label><input id="x-videoUrl" dir="ltr"></div>
+          <div><label for="x-videoMode">مكان الفيديو</label><select id="x-videoMode"><option value="off">بدون</option><option value="hero">أعلى الرئيسية</option><option value="popup">نافذة منبثقة</option></select></div>
+          <label class="check"><input id="x-vAuto" type="checkbox"> تشغيل تلقائي</label>
+          <label class="check"><input id="x-vMute" type="checkbox"> بدون صوت</label>
+          <label class="check"><input id="x-vLoop" type="checkbox"> تكرار</label>
+          <div><label for="x-welcomeText">عبارات الترحيب (سطر لكل عبارة)</label><textarea id="x-welcomeText" ></textarea></div>
+          <div><label for="x-dhikrText">العبارات الدينية</label><textarea id="x-dhikrText" ></textarea></div>
         </div>
-        <label for="x-botWelcome">نص الرسالة (اختياري)</label>
-        <textarea id="x-botWelcome" style="min-height:160px" placeholder="اتركه فارغاً للرسالة الجاهزة. يمكنك استخدام: {name} اسم المتجر · {site} رابط المتجر · {location} موقع المحل · {contacts} أرقام خدمة العملاء. استخدم *نص* للخط العريض."></textarea>
-        <p class="hint">أرقام خدمة العملاء تؤخذ من حقل «أرقام التواصل المباشر» أعلاه.</p>
-        <p class="hint">تلجرام (التوكن ومعرّف القروب) وربط أرقام البوت الإضافية يُضبطان من السيرفر (ملف .env) وأوامر البوت، ولا يُحفظان هنا حتى لا يظهر التوكن للزوار.</p>
-        <label for="x-feeNote">ملاحظة التوصيل لما يقل الطلب عن الحد المجاني</label>
-        <input id="x-feeNote" placeholder="رسوم التوصيل تُتفق مع المندوب حسب الحي (10–20 ر.س داخل حائل)">
-        <div class="optbody" style="margin-top:10px"><label for="x-annText">نص الإعلان المنبثق قبل ظهور المنتجات</label><textarea id="x-annText" rows="6" placeholder="اترك فارغاً لاستخدام النص الافتراضي"></textarea>
-        <label class="check"><input id="x-annOn" type="checkbox"> تفعيل الإعلان المنبثق</label>
-        <label class="check"><input id="x-careLive" type="checkbox"> عرض قسم العناية للزبائن (أزيلي العلامة وقت التطوير)</label>
-        <label for="x-annBg">رابط خلفية الإعلان (اختياري)</label><input id="x-annBg" placeholder="https://...">
-        <label for="x-annImg">رابط صورة تظهر مع الإعلان (اختياري)</label><input id="x-annImg" placeholder="https://...">
-        <label for="x-annFile">أو ارفع صورة للإعلان</label><input id="x-annFile" type="file" accept="image/*">
-        <label for="x-instructions">تعليمات الاستخدام (تظهر للزبون في الإعدادات)</label><textarea id="x-instructions" rows="6"></textarea>
-        <label for="x-tutorials">روابط فيديوهات الشروحات (رابط في كل سطر)</label><textarea id="x-tutorials" rows="3" placeholder="https://www.youtube.com/watch?v=..."></textarea></div>
-        <div class="optbody" style="margin-top:10px"><label for="x-aboutText">نص "حول المتجر" (من نحن)</label><textarea id="x-aboutText" rows="4"></textarea>
-        <label for="x-privacyText">سياسة الخصوصية</label><textarea id="x-privacyText" rows="4"></textarea>
-        <label for="x-termsText">شروط الاستخدام</label><textarea id="x-termsText" rows="4"></textarea>
-        <label for="x-returnPolicy">سياسة الاستبدال والاسترجاع</label><textarea id="x-returnPolicy" rows="4"></textarea></div>
-        <label for="x-stepImages">صور خطوات الشرح (رابط صورة في كل سطر، بالترتيب)</label><textarea id="x-stepImages" rows="4" placeholder="https://..."></textarea>
-
-        <h2 style="margin-top:24px">🗜️ ضغط الصور القديمة</h2>
-        <p class="hint">يضغط كل الصور الأكبر من 250 كيلو (منتجات، أقسام، شعار، خلفيات) ويعيد رفعها ويحدّث الروابط. اتركه يكمل ولا تسكّر الصفحة.</p>
-        <button type="button" id="rcBtn" class="secondary">ابدأ ضغط الصور القديمة</button><p class="hint" id="rcMsg"></p>
-        <h2 style="margin-top:24px">👋 عبارات الترحيب</h2>
-        <label for="x-welcomeText">عبارات الترحيب (سطر لكل عبارة، تظهر عشوائياً — اتركها فاضية للعبارات الجاهزة)</label><textarea id="x-welcomeText" style="min-height:90px"></textarea>
-        <label for="x-dhikrText">العبارات الدينية (سطر لكل عبارة)</label><textarea id="x-dhikrText" style="min-height:90px"></textarea>
-        <h2 style="margin-top:24px">📍 أحياء التوصيل</h2>
-        <label for="x-districts">سطر لكل حي بصيغة: الحي|السعر</label><textarea id="x-districts" placeholder="النقرة|10&#10;الخزامى|15" style="min-height:90px"></textarea>
-        <label for="x-ownerEmail">إيميل المالك (يظهر له قسم الفريق)</label><input id="x-ownerEmail" dir="ltr" placeholder="aljnwbshbl70@gmail.com">
-        <h2 style="margin-top:24px">🌟 العميل المميز</h2>
-        <div class="grid2"><div><label for="x-vipOrders">عدد الطلبات ليصير مميزاً</label><input id="x-vipOrders" type="number" placeholder="مثال: 5"></div><div><label for="x-vipPercent">نسبة الخصم التلقائي %</label><input id="x-vipPercent" type="number" placeholder="مثال: 10"></div></div>
-        <h2 style="margin-top:24px">🚚 خيارات الطلب</h2>
-        <div class="grid2">
-          <div><label for="x-freeFrom">توصيل مجاني فوق مبلغ (ر.س)</label><input id="x-freeFrom" type="number" inputmode="decimal" placeholder="مثال: 500"></div>
-          <div><label for="x-etaText">وقت التوصيل المتوقع</label><input id="x-etaText" placeholder="يوصلك خلال 2-3 أيام"></div>
-          <div><label for="x-unassignedAlertMin">🔔 تنبيه البوت إذا بقي الطلب بلا مندوب (بالدقائق، 0 = إيقاف)</label><input id="x-unassignedAlertMin" type="number" inputmode="numeric" placeholder="10"></div>
-          <div><label class="check"><input id="x-pickupOn" type="checkbox"> السماح بالاستلام من المحل</label></div>
-          <div><label class="check"><input id="x-giftOn" type="checkbox"> خيار الطلب كهدية</label></div>
-          <div><label class="check"><input id="x-waFloat" type="checkbox"> زر واتساب عائم في المتجر</label></div>
+        <div class="panel" data-p="bot" hidden><h2>💬 البوت والمندوبون</h2>
+          <div><label for="x-contactNumbers">أرقام التواصل مع المحل (رقم بكل سطر)</label><textarea id="x-contactNumbers" dir="ltr"></textarea></div>
+          <div><label for="x-courierNumbers">أرقام المندوبين المسموحين (رقم ثم الاسم)</label><textarea id="x-courierNumbers" dir="ltr"></textarea></div>
+          <div><label for="x-msgPrefix">عنوان رسالة الطلب</label><input id="x-msgPrefix" ></div>
+          <div><label for="x-botWelcome">رسالة الترحيب (اتركها فارغة للجاهزة)</label><textarea id="x-botWelcome" style="min-height:160px"></textarea></div>
         </div>
-        <button class="main" type="submit" style="margin-top:20px;">حفظ الإعدادات بالكامل</button>
+        <div class="panel" data-p="texts" hidden><h2>📄 النصوص والسياسات</h2>
+          <div><label for="x-aboutText">حول المتجر</label><textarea id="x-aboutText" rows="4"></textarea></div>
+          <div><label for="x-privacyText">سياسة الخصوصية</label><textarea id="x-privacyText" rows="4"></textarea></div>
+          <div><label for="x-termsText">شروط الاستخدام</label><textarea id="x-termsText" rows="4"></textarea></div>
+          <div><label for="x-returnPolicy">سياسة الاستبدال والاسترجاع</label><textarea id="x-returnPolicy" rows="6"></textarea></div>
+          <div><label for="x-instructions">تعليمات عامة قديمة</label><textarea id="x-instructions" rows="5"></textarea></div>
+          <div><label for="x-tutorials">روابط فيديوهات (رابط بكل سطر)</label><textarea id="x-tutorials" rows="3"></textarea></div>
+          <div><label for="x-stepImages">صور خطوات (رابط بكل سطر)</label><textarea id="x-stepImages" rows="3"></textarea></div>
+        </div>
+        <div class="panel" data-p="tools" hidden><h2>🧰 أدوات</h2>
+          <h3>ضغط الصور القديمة</h3><p class="hint">يضغط الصور الأكبر من 250 كيلو ويعيد رفعها.</p><button type="button" id="rcBtn" class="secondary">ابدأ ضغط الصور القديمة</button><p class="hint" id="rcMsg"></p>
+        </div>
+        <button class="main" type="submit" style="margin-top:20px;">💾 حفظ الإعدادات</button>
       </form>
     </section>
 
@@ -720,6 +694,8 @@ function go(viewName) {
   if (viewName === "mine") loadMine();
   if (viewName === "offers") loadOffers();
   if (viewName === "team") loadTeam();
+  if (viewName === "brands") loadBrandsView();
+  if (viewName === "guides") loadGuides();
 }
 
 $("nav").addEventListener("click", e => {
@@ -1016,40 +992,8 @@ function buildProductsQuery() {
   return query(collection(db, "products"), ...conds);
 }
 
-let treeMode = true;
-const isFiltering = () => !!($("q").value.trim() || $("fcat").value || ($("fcountry") && $("fcountry").value));
-function renderTree() {
-  treeMode = true;
-  $("moreBtn").hidden = true;
-  const card = (c, sub) => createElement("button", c.name, "tile-cat");
-  const mains = cats.filter(c => !c.parentId).sort((a, b) => (a.order || 0) - (b.order || 0));
-  const kids = [];
-  mains.forEach(m => {
-    const subs = cats.filter(c => c.parentId === m.id).sort((a, b) => (a.order || 0) - (b.order || 0));
-    const b = createElement("button", `📁 ${m.name}`, "tile-cat main");
-    b.addEventListener("click", () => openCatProducts(m.id));
-    kids.push(b);
-    subs.forEach(s => { const sb = createElement("button", `↳ ${s.name}`, "tile-cat sub"); sb.addEventListener("click", () => openCatProducts(s.id)); kids.push(sb); });
-  });
-  $("pList").replaceChildren(...(kids.length ? kids : [createElement("p", "لا توجد أقسام بعد.", "hint")]));
-}
-async function openCatProducts(id) {
-  treeMode = false;
-  $("fcat").value = id;
-  const ids = [id, ...cats.filter(c => c.parentId === id).map(c => c.id)];
-  $("pList").replaceChildren(createElement("p", "جارٍ التحميل...", "hint"));
-  const back = createElement("button", "← رجوع للأقسام", "ghost");
-  back.addEventListener("click", () => { $("fcat").value = ""; loadProducts(true); });
-  try {
-    const parts = []; for (let i = 0; i < ids.length; i += 10) parts.push(ids.slice(i, i + 10));
-    const snaps = await Promise.all(parts.map(b => getDocs(query(collection(db, "products"), where("categoryId", "in", b), limit(PAGE_SIZE * 2)))));
-    products = snaps.flatMap(s => s.docs.map(d => ({ id: d.id, ...d.data() })));
-    $("pList").replaceChildren(back, ...(products.length ? products.map(renderProductRow) : [createElement("p", "لا توجد منتجات في هذا القسم.", "hint")]));
-  } catch (err) { showToast("تعذر التحميل: " + err.message, true); }
-}
 async function loadProducts(reset = false) {
   if (reset) { products = []; lastProdDoc = null; $("pList").replaceChildren(); }
-  if (!isFiltering()) return renderTree();
   if ($("fcountry") && $("fcountry").value) return loadProductsByCountry();
   try {
     const snap = await getDocs(buildProductsQuery());
@@ -1133,7 +1077,10 @@ $("searchBtn").addEventListener("click", () => loadProducts(true));
 fillCountrySelects();
 $("p-useScale").addEventListener("change", () => { $("p-kiloBox").hidden = !$("p-useScale").checked; });
 let _pDeb = null;
-// لا يوجد مستمع شامل للمنتجات: القائمة تُحمَّل عند فتح القسم فقط لتوفير القراءات
+onSnapshot(collection(db, "products"), () => {
+  clearTimeout(_pDeb);
+  _pDeb = setTimeout(() => { if (!$("v-prods").hidden) loadProducts(true); }, 800);
+});
 $("q").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); loadProducts(true); } });
 $("fcat").addEventListener("change", () => loadProducts(true));
 $("moreBtn").addEventListener("click", () => loadProducts(false));
@@ -1299,6 +1246,7 @@ function openForm(product = null) {
   $("pTitle").textContent = product ? "تعديل المنتج" : "منتج جديد";
   $("p-name").value = product?.name || "";
   $("p-cat").value = product?.categoryId || "";
+  fillBrandSelect(product?.brandId || "", product?.brandName || "");
   $("p-desc").value = product?.description || "";
   $("p-usage").value = product?.usage || "";
   $("p-country").value = product?.country || "";
@@ -1339,6 +1287,7 @@ $("pForm").addEventListener("submit", async e => {
     name: $("p-name").value.trim(),
     categoryId: catId,
     categoryName: categoryObj.name || "",
+    brandId: $("p-brand").value, brandName: $("p-brand").value ? $("p-brand").selectedOptions[0].textContent : "",
     description: $("p-desc").value.trim(),
     usage: $("p-usage").value.trim(), country: $("p-country").value.trim(), useScale: $("p-useScale").checked, kiloPrice: Number($("p-kiloPrice").value) || 0, video: $("p-video").value.trim(),
     images: currentImages,
@@ -1459,7 +1408,19 @@ $("p-preview").addEventListener("click", () => {
 });
 
 /* ---------- الطلبات ---------- */
+const OTABS = [["", "الكل"], ["new", "🆕 جديد"], ["buying", "🛒 شراء"], ["preparing", "⏳ تجهيز"], ["bought", "✅ تم الشراء"], ["delivering", "🚚 بالطريق"], ["done", "🏁 مسلّم"], ["cancelled", "❌ ملغي"]];
+const oCounts = {};
+function drawOTabs() {
+  $("otabs").replaceChildren(...OTABS.map(([k, t]) => createButton(oCounts[k] === undefined ? t : `${t} (${oCounts[k]})`, () => { $("o-status").value = k; loadOrders(true); }, $("o-status").value === k ? "on" : "")));
+}
+async function countOrders() {
+  await Promise.all(OTABS.map(async ([k]) => { try { oCounts[k] = (await getCountFromServer(k ? query(collection(db, "orders"), where("status", "==", k)) : collection(db, "orders"))).data().count; } catch {} }));
+  drawOTabs();
+}
+let oSeq = 0;
 async function loadOrders(reset = false) {
+  const seq = reset ? ++oSeq : oSeq;
+  if (reset) { drawOTabs(); countOrders(); }
   if (reset) { orders = []; lastOrderDoc = null; $("oList").replaceChildren(); }
 
   const statusFilter = $("o-status").value;
@@ -1473,6 +1434,8 @@ async function loadOrders(reset = false) {
 
   try {
     const snap = await getDocs(query(collection(db, "orders"), ...conds));
+    if (seq !== oSeq) return;   // نتيجة قديمة بعد تبديل التبويب
+    if (reset) { orders = []; $("oList").replaceChildren(); }
     snap.docs.forEach(d => {
       const ms = (d.data().createdAt?.seconds || 0) * 1000;
       if (statusFilter && ((from && ms < +from) || (to && ms > +to))) return;
@@ -1490,7 +1453,7 @@ async function loadOrders(reset = false) {
   }
 }
 $("o-status").addEventListener("change", () => loadOrders(true));
-$("o-q").addEventListener("input", e => { const v = e.target.value.trim().toLowerCase(); document.querySelectorAll("#oList .item").forEach(r => { r.hidden = !!v && !(r.dataset.s || "").includes(v); }); });
+$("o-q").addEventListener("input", e => { const v = e.target.value.trim().toLowerCase(); document.querySelectorAll("#oList .ocard").forEach(r => { r.hidden = !!v && !(r.dataset.s || "").includes(v); }); });
 $("oRefresh").addEventListener("click", () => loadOrders(true));
 $("o-from").addEventListener("change", () => loadOrders(true));
 $("o-to").addEventListener("change", () => loadOrders(true));
@@ -1504,9 +1467,9 @@ $("oExport").addEventListener("click", async () => {
     const snap = await getDocs(query(collection(db, "orders"), ...conds));
     const rows = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(o => !st || o.status === st);
     const q = v => { let s = String(v ?? "").replace(/"/g, '""'); if (/^[=+\-@]/.test(s)) s = "'" + s; return `"${s}"`; };
-    const head = ["رقم الطلب", "التاريخ", "العميل", "الجوال", "العنوان", "المنتجات", "المجموع", "الخصم", "التوصيل", "الإجمالي", "الحالة", "المندوب", "التقييم", "ملاحظة العميل", "ملاحظة المندوب"];
+    const head = ["رقم الطلب", "التاريخ", "العميل", "الجوال", "العنوان", "المنتجات", "المجموع", "الخصم", "التوصيل", "الإجمالي", "الحالة", "المندوب", "التقييم", "ملاحظة العميل", "ملاحظة المندوب", "الحي", "تفاصيل البيت", "صور البيت"];
     const lines = rows.map(o => [o.id, o.createdAt?.seconds ? new Date(o.createdAt.seconds * 1000).toLocaleString("en-GB") : "", o.customerName, o.phone, o.address,
-      (o.items || []).map(i => `${i.qty}x ${i.name}${i.size ? " (" + i.size + ")" : ""}`).join(" + "), o.subtotal, o.discount, o.deliveryFee, o.total, ORDER_STATUSES[o.status] || o.status, o.courier, o.rating, o.notes, o.courierNote].map(q).join(","));
+      (o.items || []).map(i => `${i.qty}x ${i.name}${i.size ? " (" + i.size + ")" : ""}`).join(" + "), o.subtotal, o.discount, o.deliveryFee, o.total, ORDER_STATUSES[o.status] || o.status, o.courier, o.rating, o.notes, o.courierNote, o.district, o.addressDetails, (o.houseImages || []).join(" ")].map(q).join(","));
     const blob = new Blob(["\ufeff" + [head.map(q).join(","), ...lines].join("\r\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `orders-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -1515,19 +1478,17 @@ $("oExport").addEventListener("click", async () => {
 });
 $("oMore").addEventListener("click", () => loadOrders(false));
 
+const httpsPics = o => (Array.isArray(o.houseImages) ? o.houseImages : []).filter(u => typeof u === "string" && /^https:\/\//.test(u)).slice(0, 3);
 function renderOrderRow(ord) {
-  const row = createElement("div", "", "item");
-  row.dataset.s = ((ord.customerName || "") + " " + (ord.phone || "") + " " + ord.id).toLowerCase();
-  const info = createElement("div", "", "info");
-  info.innerHTML = `
-    <b>طلب #${esc(ord.id.slice(0, 6))} - ${esc(ord.customerName || "زبون")}</b>
-    <div class="meta">
-      <span>الإجمالي: ${esc(ord.total || 0)} ر.س</span> •
-      <span class="badge">${esc(ORDER_STATUSES[ord.status] || "جديد")}</span>
-    </div>`;
-  const acts = createElement("div", "", "acts");
-  acts.append(createButton("عرض الفاتورة والإنهاء", () => showOrderDetailsModal(ord)));
-  row.append(info, acts);
+  const row = createElement("div", "", "ocard");
+  row.dataset.s = [ord.customerName, ord.phone, ord.id, ord.district, ord.address].join(" ").toLowerCase();
+  const line = (a, b) => { const r = createElement("div", "", "r"); r.append(a, b); return r; };
+  const ms = (ord.createdAt?.seconds || 0) * 1000;
+  row.append(
+    line(createElement("b", `#${ord.id.slice(0, 6)} • ${ord.customerName || "زبون"}`), createElement("span", ORDER_STATUSES[ord.status] || "جديد", "badge")),
+    line(createElement("span", ord.pickup ? "🏬 استلام من المحل" : `📍 ${ord.district || ord.address || ""}`, "meta"), createElement("span", ms ? new Date(ms).toLocaleString("ar-SA-u-ca-gregory-nu-latn", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "", "meta")),
+    line(createElement("b", `${ord.total || 0} ر.س`), createElement("span", ord.courier ? `🚚 ${ord.courier}` : "بلا مندوب", "meta")),
+    createButton("التفاصيل وتغيير الحالة", () => showOrderDetailsModal(ord), "secondary"));
   return row;
 }
 
@@ -1549,6 +1510,10 @@ function showOrderDetailsModal(ord) {
     createElement("p", `اسم العميل: ${ord.customerName || "غير مدون"}`),
     createElement("p", `رقم الهاتف: ${ord.phone || "غير مدون"}`),
     createElement("p", `العنوان: ${ord.address || "غير مدون"}`),
+    ...(ord.district ? [createElement("p", `الحي: ${ord.district}`)] : []),
+    ...(ord.addressDetails ? [createElement("p", `تفاصيل البيت: ${ord.addressDetails}`)] : []),
+    ...(ord.notes ? [createElement("p", `ملاحظات: ${ord.notes}`)] : []),
+    ...(httpsPics(ord).length ? [(() => { const b = createElement("div", "", "pics"); httpsPics(ord).forEach(u => { const a = Object.assign(document.createElement("a"), { href: u, target: "_blank", rel: "noopener" }); a.append(Object.assign(document.createElement("img"), { src: u, alt: "صورة البيت" })); b.append(a); }); return b; })()] : []),
     ...(ord.locationUrl ? [Object.assign(createElement("a", "📍 فتح موقع العميل في الخرائط", "btn small"), { href: ord.locationUrl, target: "_blank", rel: "noopener" })] : []),
     createElement("hr"),
     createElement("h3", "المنتجات المطلوبة:")
@@ -1589,10 +1554,10 @@ async function loadFb() {
   loadCmGrouped();
   for (const [col, id] of [["suggestions", "sugList"], ["reports", "repList"]]) {
     const box = $(id);
-    try { const s = await getDocs(query(collection(db, col), orderBy("createdAt", "desc"), limit(20))); const l = s.docs;
+    try { const s = await getDocs(collection(db, col)); const l = s.docs.sort((a, b) => (b.data().createdAt?.seconds || 0) - (a.data().createdAt?.seconds || 0));
       box.replaceChildren(...(l.length ? l.map(d => { const x = d.data(), r = createElement("div", "", "item"), inf = createElement("div", "", "info");
         inf.append(createElement("b", x.name || "زائر"), createElement("div", (x.pname ? "على منتج: " + x.pname + "\n" : "") + (x.type === "product" ? "🛍️ منتج مقترح: " : (x.type && x.type !== "general" ? "[" + x.type + "] " : "")) + x.text + (x.image ? "\n" + x.image : ""), "meta")); inf.querySelector(".meta").style.whiteSpace = "pre-wrap"; if (x.reply) inf.append(createElement("div", "↩️ " + x.reply, "meta"));
-        r.append(inf, createButton("رد", async () => { const t = prompt("اكتب الرد (يشوفه العميل):", x.reply || ""); if (t !== null && t.trim()) { await updateDoc(doc(db, col, d.id), { reply: t.trim(), replyPending: true }); showToast("سيُرسل الرد للعميل عبر واتساب إن كان موثّقاً ✓"); loadFb(); } }), createButton("حذف", async () => { await deleteDoc(doc(db, col, d.id)); loadFb(); }, "danger")); return r; }) : [createElement("p", "لا يوجد.", "hint")]));
+        r.append(inf, createButton("رد", async () => { const t = prompt("اكتب الرد (يشوفه العميل):", x.reply || ""); if (t !== null) { await updateDoc(doc(db, col, d.id), { reply: t.trim() }); loadFb(); } }), createButton("حذف", async () => { await deleteDoc(doc(db, col, d.id)); loadFb(); }, "danger")); return r; }) : [createElement("p", "لا يوجد.", "hint")]));
     } catch (e) { showToast("تعذر التحميل", true); }
   }
 }
@@ -1621,7 +1586,7 @@ async function loadMine() {
 async function loadCmGrouped() {
   const box = $("cmList");
   try {
-    const s = await getDocs(query(collection(db, "comments"), orderBy("createdAt", "desc"), limit(20)));
+    const s = await getDocs(collection(db, "comments"));
     const byP = {};
     s.docs.map(d => ({ id: d.id, ...d.data() })).sort((x, y) => (x.createdAt?.seconds || 0) - (y.createdAt?.seconds || 0)).forEach(x => {
       const pk = x.pid || x.pname || "—";
@@ -1731,7 +1696,7 @@ $("tForm").addEventListener("submit", async e => {
   } catch (err) { showToast("تعذر الإنشاء: " + err.message, true); }
 });
 /* ---------- الإعدادات ---------- */
-const EX = [["instagram","t"],["facebook","t"],["tiktokHerb","t"],["tiktokCare","t"],["snapchat","t"],["mapHerb","t"],["mapCare","t"],["commercialReg","t"],["storeImage","t"],["careLive","b"],["stepImages","t"],["aboutText","t"],["privacyText","t"],["termsText","t"],["returnPolicy","t"],["annText","t"],["annOn","b"],["annBg","t"],["annImg","t"],["instructions","t"],["tutorials","t"],["heroTitle","t"],["heroSub","t"],["color","t"],["videoUrl","t"],["videoMode","t"],["cols","t"],["locMode","t"],["msgPrefix","t"],["footer","t"],["insta","t"],["vAuto","b"],["vLoop","b"],["vMute","b"],["showFeat","b"],["freeFrom","t"],["etaText","t"],["unassignedAlertMin","t"],["pickupOn","b"],["giftOn","b"],["waFloat","b"],["contactNumbers","t"],["courierNumbers","t"],["requireVerified","b"],["logoUrl","t"],["bgImages","t"],["themesText","t"],["feeNote","t"],["welcomeText","t"],["dhikrText","t"],["districts","t"],["ownerEmail","t"],["vipOrders","t"],["vipPercent","t"],["siteUrl","t"],["shopLocation","t"],["botWelcome","t"]];
+const EX = [["careLive","b"],["stepImages","t"],["aboutText","t"],["privacyText","t"],["termsText","t"],["returnPolicy","t"],["annText","t"],["annOn","b"],["annBg","t"],["annImg","t"],["instructions","t"],["tutorials","t"],["heroTitle","t"],["heroSub","t"],["color","t"],["videoUrl","t"],["videoMode","t"],["cols","t"],["locMode","t"],["msgPrefix","t"],["footer","t"],["insta","t"],["vAuto","b"],["vLoop","b"],["vMute","b"],["showFeat","b"],["freeFrom","t"],["etaText","t"],["unassignedAlertMin","t"],["pickupOn","b"],["giftOn","b"],["waFloat","b"],["contactNumbers","t"],["courierNumbers","t"],["requireVerified","b"],["logoUrl","t"],["bgImages","t"],["themesText","t"],["feeNote","t"],["welcomeText","t"],["dhikrText","t"],["districtList","t"],["discFrom","t"],["discPct","t"],["ownerEmail","t"],["vipOrders","t"],["vipPercent","t"],["siteUrl","t"],["shopLocation","t"],["botWelcome","t"]];
 $("x-annFile").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; const u = await uploadImageToServer(f); if (u) { $("x-annImg").value = u; showToast("تم رفع صورة الإعلان — اضغط حفظ"); } e.target.value = ""; });
 $("x-logoFile").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; const u = await uploadImageToServer(f); if (u) { $("x-logoUrl").value = u; showToast("تم رفع الشعار — اضغط حفظ"); } e.target.value = ""; });
 $("x-bgFiles").addEventListener("change", async e => { const t = $("x-bgImages"), n = t.value.split("\n").map(x => x.trim()).filter(Boolean); for (const f of [...e.target.files]) { if (n.length >= 10) break; const u = await uploadImageToServer(f); if (u) n.push(u); } t.value = n.join("\n"); e.target.value = ""; showToast("تم رفع الخلفيات — اضغط حفظ"); });
@@ -1774,6 +1739,7 @@ async function recompressAll() {
 }
 $("rcBtn").addEventListener("click", () => { if (confirm("سيتم ضغط الصور الكبيرة وإعادة رفعها وتحديث روابطها. تبدأ؟")) recompressAll(); });
 async function loadSettings() {
+  settingsLoaded = false;
   try {
     const data = (await getDoc(doc(db, "settings", "store"))).data() || {};
     $("s-storeName").value = data.storeName || "أسطورة العروس";
@@ -1786,12 +1752,22 @@ async function loadSettings() {
     $("s-toTime").value = data.toTime || "";
     $("s-closedMsg").value = data.closedMsg || "";
     $("s-deliveryOpen").checked = data.deliveryOpen !== false;
-    EX.forEach(([k, t]) => { const e = $("x-" + k); if (t === "b") e.checked = data[k] !== false; else e.value = data[k] ?? (e.defaultValue || e.value); });
+    EX.forEach(([k, t]) => { const e = $("x-" + k); if (t === "b") e.checked = data[k] !== false; else e.value = data[k] || data[k] === 0 ? data[k] : (e.defaultValue || (e.tagName === "SELECT" ? e.value : "")); });
+    if (!data.districtList) $("x-districtList").value = $("x-districtList").defaultValue;
+    settingsLoaded = true;
   } catch (err) { showToast("تعذر تحميل الإعدادات", true); }
 }
 
+$("stabs").addEventListener("click", e => {
+  const k = e.target.closest("button")?.dataset.p; if (!k) return;
+  document.querySelectorAll("#stabs button").forEach(b => b.classList.toggle("on", b.dataset.p === k));
+  document.querySelectorAll("#sForm .panel").forEach(x => x.hidden = x.dataset.p !== k);
+});
+let settingsLoaded = false;
 $("sForm").addEventListener("submit", async e => {
   e.preventDefault();
+  if (!settingsLoaded) { showToast("الإعدادات لم تُحمَّل بعد، لن أحفظ حتى لا تُمسح بياناتك", true); loadSettings(); return; }
+  if (!$("s-storeName").value.trim() || !$("s-whatsapp").value.trim()) { showToast("اكتب اسم المتجر ورقم الواتساب (قسم المتجر)", true); return; }
   let wa = $("s-whatsapp").value.replace(/\D/g, "");
   if (wa.startsWith("9660")) wa = "966" + wa.slice(4);
 
@@ -1815,6 +1791,100 @@ $("sForm").addEventListener("submit", async e => {
     showToast("تم حفظ الإعدادات بنجاح!");
   } catch (err) { showToast("فشل حفظ الإعدادات: " + err.message, true); }
 });
+
+/* ---------- الماركات ---------- */
+let brands = null;
+async function fetchBrands() {
+  brands = (await getDocs(collection(db, "brands"))).docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order || 0) - (b.order || 0) || (a.name || "").localeCompare(b.name || "", "ar"));
+  return brands;
+}
+async function fillBrandSelect(id, name) {
+  const sel = $("p-brand");
+  const paint = () => { sel.replaceChildren(new Option("بدون ماركة", ""), ...(brands || []).map(b => new Option(b.name, b.id))); if (id && !(brands || []).some(b => b.id === id)) sel.append(new Option(name || id, id)); sel.value = id; };
+  paint();
+  if (!brands) { try { await fetchBrands(); paint(); } catch { showToast("تعذر تحميل الماركات", true); } }
+}
+function boxButton(name, image, hint, fn) {
+  const b = Object.assign(createElement("button", "", "bx"), { type: "button", onclick: fn });
+  if (/^https?:/.test(image || "")) b.append(Object.assign(document.createElement("img"), { src: image, alt: "" })); else b.append(createElement("span", "♕", "ph"));
+  b.append(createElement("b", name)); if (hint) b.append(createElement("small", hint, "hint"));
+  return b;
+}
+function drawBrands() {
+  const t = $("brQ").value.trim().toLowerCase();
+  const list = (brands || []).filter(b => !t || (b.name || "").toLowerCase().includes(t));
+  $("brGrid").replaceChildren(boxButton("＋ إضافة ماركة", "", "", () => brandForm()), ...list.map(b => boxButton(b.name, b.image, b.active === false ? "مخفية" : b.country, () => brandForm(b))));
+}
+async function loadBrandsView() {
+  $("brGrid").replaceChildren(createElement("p", "جارٍ التحميل...", "hint"));
+  try { await fetchBrands(); drawBrands(); }
+  catch (e) { $("brGrid").replaceChildren(createElement("p", "تعذر التحميل (تأكد من نشر القواعد الجديدة)", "hint"), createButton("إعادة المحاولة", loadBrandsView)); }
+}
+function field(label, value, tag = "input", attrs = {}) {
+  const l = createElement("label", label), i = Object.assign(document.createElement(tag), attrs); i.value = value ?? ""; return [l, i];
+}
+function imagePicker(input, label) {
+  const f = Object.assign(document.createElement("input"), { type: "file", accept: "image/*" });
+  f.onchange = async () => { if (!f.files[0]) return; showToast("جارٍ رفع الصورة..."); const u = await uploadImageToServer(f.files[0]); if (u) { input.value = u; showToast("تم رفع الصورة — اضغط حفظ"); } };
+  return [createElement("label", label), f];
+}
+const badUrl = v => v && !/^https:\/\//.test(v);
+function brandForm(b = {}) {
+  const [l1, name] = field("اسم الماركة", b.name), [l2, image] = field("رابط الصورة", b.image, "input", { dir: "ltr" }), [l3, country] = field("بلد المنشأ", b.country),
+    [l4, site] = field("الموقع الرسمي (إن وجد، يبدأ بـ https)", b.website, "input", { dir: "ltr" }), [l5, about] = field("معلومات عن الماركة", b.about, "textarea"), [l6, order] = field("الترتيب", b.order ?? 0, "input", { type: "number" });
+  const active = Object.assign(document.createElement("input"), { type: "checkbox", checked: b.active !== false }), al = createElement("label", "", "check"); al.append(active, " ظاهرة للزبائن");
+  const save = createButton("💾 حفظ الماركة", async () => {
+    if (!name.value.trim()) { showToast("اكتب اسم الماركة", true); return; }
+    if (badUrl(site.value.trim())) { showToast("رابط الموقع يجب أن يبدأ بـ https://", true); return; }
+    save.disabled = true;
+    const data = { name: name.value.trim(), image: image.value.trim(), country: country.value.trim(), website: site.value.trim(), about: about.value.trim(), order: Number(order.value) || 0, active: active.checked };
+    try { if (b.id) await updateDoc(doc(db, "brands", b.id), data); else await addDoc(collection(db, "brands"), { ...data, createdAt: serverTimestamp() }); $("modal").hidden = true; showToast("تم الحفظ ✓"); loadBrandsView(); }
+    catch (e) { save.disabled = false; showToast("تعذر الحفظ: " + e.message, true); }
+  }, "main");
+  const del = b.id ? createButton("🗑️ حذف الماركة", async () => { if (!confirm("حذف الماركة؟")) return; try { await deleteDoc(doc(db, "brands", b.id)); $("modal").hidden = true; loadBrandsView(); } catch { showToast("تعذر الحذف", true); } }, "danger") : null;
+  showModal([createElement("h2", b.id ? "تعديل الماركة" : "ماركة جديدة"), l1, name, ...imagePicker(image, "صورة الماركة"), l2, image, l3, country, l4, site, l5, about, l6, order, al, save, ...(del ? [del] : [])]);
+}
+$("brAdd").addEventListener("click", () => brandForm());
+$("brQ").addEventListener("input", drawBrands);
+
+/* ---------- تعليمات الاستخدام ---------- */
+let guides = null;
+async function loadGuides() {
+  guides = null; $("gdList").replaceChildren(createElement("p", "جارٍ التحميل...", "hint"));
+  try { const d = (await getDoc(doc(db, "settings", "store"))).data() || {}; guides = Array.isArray(d.guides) ? d.guides : []; drawGuides(); }
+  catch { $("gdList").replaceChildren(createElement("p", "تعذر التحميل", "hint"), createButton("إعادة المحاولة", loadGuides)); }
+}
+function drawGuides() {
+  const names = [...new Set(guides.map(g => g.section || "عام"))];
+  $("gdList").replaceChildren(...(names.length ? names.map(n => {
+    const card = createElement("div", "", "card"), grid = createElement("div", "", "boxgrid");
+    guides.filter(g => (g.section || "عام") === n).sort((a, b) => (a.order || 0) - (b.order || 0)).forEach(g => grid.append(boxButton(g.title, g.image, g.video ? "▶ فيديو" : "شرح", () => guideForm(g))));
+    grid.append(boxButton("＋ إضافة هنا", "", "", () => guideForm({ section: n })));
+    card.append(createElement("h2", "تعليمات " + n), grid); return card;
+  }) : [createElement("p", "لا توجد تعليمات بعد، اضغط «تعليمات جديدة».", "hint")]));
+}
+async function saveGuides(next) {
+  await setDoc(doc(db, "settings", "store"), { guides: next }, { merge: true });
+  guides = next; $("modal").hidden = true; drawGuides(); showToast("تم الحفظ ✓");
+}
+function guideForm(g = {}) {
+  if (!guides) { showToast("انتظر حتى يكتمل التحميل", true); return; }
+  const [l1, section] = field("القسم (فيديو، الشراء، التوصيل...)", g.section, "input"), [l2, title] = field("العنوان", g.title), [l3, text] = field("الشرح", g.text, "textarea"),
+    [l4, video] = field("رابط الفيديو (اختياري)", g.video, "input", { dir: "ltr" }), [l5, image] = field("رابط صورة (اختياري)", g.image, "input", { dir: "ltr" }), [l6, order] = field("الترتيب", g.order ?? 0, "input", { type: "number" });
+  const dl = Object.assign(document.createElement("datalist"), { id: "gdSecs" });
+  [...new Set(["فيديو", "الشراء", "التوصيل", "التسجيل", ...guides.map(x => x.section)])].filter(Boolean).forEach(n => dl.append(new Option(n)));
+  section.setAttribute("list", "gdSecs");
+  const save = createButton("💾 حفظ", async () => {
+    if (!section.value.trim() || !title.value.trim()) { showToast("اكتب القسم والعنوان", true); return; }
+    if (badUrl(video.value.trim()) || badUrl(image.value.trim())) { showToast("الروابط يجب أن تبدأ بـ https://", true); return; }
+    save.disabled = true;
+    const item = { id: g.id || Date.now().toString(36), section: section.value.trim(), title: title.value.trim(), text: text.value.trim(), video: video.value.trim(), image: image.value.trim(), order: Number(order.value) || 0 };
+    try { await saveGuides(g.id ? guides.map(x => x.id === g.id ? item : x) : [...guides, item]); } catch (e) { save.disabled = false; showToast("تعذر الحفظ: " + e.message, true); }
+  }, "main");
+  const del = g.id ? createButton("🗑️ حذف", async () => { if (!confirm("حذف هذا الشرح؟")) return; try { await saveGuides(guides.filter(x => x.id !== g.id)); } catch { showToast("تعذر الحذف", true); } }, "danger") : null;
+  showModal([createElement("h2", g.id ? "تعديل الشرح" : "تعليمات جديدة"), l1, section, dl, l2, title, l3, text, l4, video, ...imagePicker(image, "ارفع صورة"), l5, image, l6, order, save, ...(del ? [del] : [])]);
+}
+$("gdAdd").addEventListener("click", () => guideForm());
 
 /* ---------- تصدير CSV (كل المنتجات) ---------- */
 async function exportDataCSV() {
