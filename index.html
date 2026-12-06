@@ -565,7 +565,6 @@ button.danger:hover { background: var(--bad); color: #fff; }
         </div>
         <div class="panel" data-p="tools" hidden><h2>🧰 أدوات</h2>
           <h3>ضغط الصور القديمة</h3><p class="hint">يضغط الصور الأكبر من 250 كيلو ويعيد رفعها.</p><button type="button" id="rcBtn" class="secondary">ابدأ ضغط الصور القديمة</button><p class="hint" id="rcMsg"></p>
-          <h3>مصغّرات الصور (لسرعة المتجر)</h3><p class="hint">يسوّي نسخة خفيفة لكل صورة منتج قديمة، فتظهر في المتجر فوراً. سوّها مرة وحدة، وبعدها كل صورة جديدة تتسوّى تلقائياً.</p><button type="button" id="thBtn" class="secondary">توليد المصغّرات للمنتجات القديمة</button><p class="hint" id="thMsg"></p>
         </div>
         <button class="main" type="submit" style="margin-top:20px;">💾 حفظ الإعدادات</button>
       </form>
@@ -777,15 +776,6 @@ async function uploadImageToServer(file) {
     showToast("خطأ في شبكة الرفع: " + err.message, true);
   }
   return "";
-}
-
-/* رفع صورة + مصغّرة خفيفة (٤٢٠px) تُعرض في بطاقات المتجر فتظهر بسرعة */
-const THUMB = {};
-async function uploadWithThumb(file) {
-  const url = await uploadImageToServer(file);
-  if (!url) return "";
-  try { const tu = await uploadImageToServer(await compress(file, 420, 0.7)); if (tu) THUMB[url] = tu; } catch {}
-  return url;
 }
 
 /* ---------- لوحة التحليلات ---------- */
@@ -1045,9 +1035,8 @@ function renderProductRow(prod) {
   const img = document.createElement("img");
   img.className = "thumb";
   img.alt = "";
-  img.src = (prod.thumbs && prod.thumbs[0]) || (prod.images && prod.images[0]) || NO_IMG;
-  img.loading = "lazy"; img.decoding = "async";
-  img.onerror = () => { if (prod.images && prod.images[0] && img.src !== prod.images[0]) { img.src = prod.images[0]; return; } img.onerror = null; img.src = NO_IMG; };
+  img.src = (prod.images && prod.images[0]) || NO_IMG;
+  img.onerror = () => { img.onerror = null; img.src = NO_IMG; };
 
   const info = createElement("div", "", "info");
   info.innerHTML = `
@@ -1229,7 +1218,7 @@ $("p-files").addEventListener("change", async e => {
   let ok = 0;
   for (let i = 0; i < files.length; i++) {
     $("p-imgInfo").textContent = `جارٍ رفع ${i + 1} من ${files.length}: ${files[i].name}`;
-    const url = await uploadWithThumb(files[i]);
+    const url = await uploadImageToServer(files[i]);
     if (url) { currentImages.push(url); ok++; renderImagesGallery(); }
   }
   uploadingProduct = false;
@@ -1253,7 +1242,6 @@ $("p-locZoomF").addEventListener("change", async e => { const u = await uploadIm
 function openForm(product = null) {
   editProdId = product ? product.id : null;
   currentImages = [...(product?.images || [])];
-  (product?.images || []).forEach((u, i) => { if (product.thumbs?.[i]) THUMB[u] = product.thumbs[i]; });
 
   $("pTitle").textContent = product ? "تعديل المنتج" : "منتج جديد";
   $("p-name").value = product?.name || "";
@@ -1303,7 +1291,6 @@ $("pForm").addEventListener("submit", async e => {
     description: $("p-desc").value.trim(),
     usage: $("p-usage").value.trim(), country: $("p-country").value.trim(), useScale: $("p-useScale").checked, kiloPrice: Number($("p-kiloPrice").value) || 0, video: $("p-video").value.trim(),
     images: currentImages,
-    thumbs: currentImages.map(u => THUMB[u] || ""),
     sizes,
     flavors: readFlavorsFromUI(),
     minPrice: Math.min(...sizes.map(s => s.price)),
@@ -1750,25 +1737,6 @@ async function recompressAll() {
     log.textContent = failed && !changed ? "❌ المتصفح منع قراءة الصور القديمة، ما قدرت أضغطها" : `✅ تم: ضغطت ${changed} صورة، ووفّرت ${(saved / 1048576).toFixed(1)} ميجا` + (failed ? ` (تعذرت ${failed})` : "");
   } catch (e) { log.textContent = "❌ " + e.message; }
 }
-async function buildThumbs() {
-  const log = $("thMsg"); let done = 0, made = 0, failed = 0;
-  try {
-    const ps = await getDocs(collection(db, "products")), todo = ps.docs.filter(d => { const p = d.data(); return (p.images || []).some((u, i) => /^https?:/.test(u) && !(p.thumbs || [])[i]); });
-    if (!todo.length) { log.textContent = "✅ كل المنتجات عندها مصغّرات"; return; }
-    for (const d of todo) {
-      const p = d.data(), th = [...(p.thumbs || [])];
-      for (let i = 0; i < (p.images || []).length; i++) {
-        if (th[i] || !/^https?:/.test(p.images[i])) { th[i] = th[i] || ""; continue; }
-        try { const blob = await (await fetch(p.images[i])).blob(); const t = await compress(new File([blob], "x", { type: blob.type }), 420, 0.7); th[i] = await uploadImageToServer(t) || ""; if (th[i]) made++; else failed++; }
-        catch { th[i] = ""; failed++; }
-      }
-      if (th.some(Boolean)) await updateDoc(d.ref, { thumbs: th });
-      log.textContent = `جارٍ العمل ${++done}/${todo.length} — مصغّرات: ${made}`;
-    }
-    log.textContent = `✅ تم: ${made} مصغّرة` + (failed ? ` (تعذر ${failed}، أعد الضغط على الزر)` : "");
-  } catch (e) { log.textContent = "❌ " + e.message; }
-}
-$("thBtn").addEventListener("click", () => { if (confirm("يسوّي مصغّرات للمنتجات القديمة. قد ياخذ دقائق، لا تقفل الصفحة. تبدأ؟")) buildThumbs(); });
 $("rcBtn").addEventListener("click", () => { if (confirm("سيتم ضغط الصور الكبيرة وإعادة رفعها وتحديث روابطها. تبدأ؟")) recompressAll(); });
 async function loadSettings() {
   settingsLoaded = false;
@@ -1941,4 +1909,4 @@ async function exportDataCSV() {
 }
 </script>
 </body>
-                                                                                                                                 </html>
+        </html>
