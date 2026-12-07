@@ -594,6 +594,12 @@ const REQUIRE_LOGIN = true;
 const OWNER_EMAIL = "aljnwbshbl70@gmail.com"; let ownerEmail = OWNER_EMAIL;
 const toEmail = u => u.includes("@") ? u : "u" + [...u].map(c => c.codePointAt(0).toString(16)).join("-") + "@staff.local";
 const IMGBB_KEY = "ecc70a772677138fa33e8029ff4070db";
+/* مفاتيح الرفع: كل نوع صور له مفتاحه عشان ما يتزاحمون، والرئيسية تدور على الثلاثة.
+   وإذا مفتاح فشل (حد الرفع مثلاً) يجرّب اللي بعده تلقائياً */
+const KEY_FLAVOR = "9a800e555a66a5b88c6ded1a5fc088ea", KEY_CAT = "ec752a5e0f91b1fa671e3852d1f15af5";
+const KEYS = { flavor: [KEY_FLAVOR, IMGBB_KEY, KEY_CAT], cat: [KEY_CAT, IMGBB_KEY, KEY_FLAVOR], main: [IMGBB_KEY, KEY_FLAVOR, KEY_CAT] };
+let _mainRot = 0;
+function keysFor(kind) { const l = (KEYS[kind] || KEYS.main).slice(); if (kind === "main") { const r = _mainRot++ % l.length; return [...l.slice(r), ...l.slice(0, r)]; } return l; }
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -762,19 +768,20 @@ if (REQUIRE_LOGIN) {
 }
 
 /* ---------- الرفع (ImgBB) ---------- */
-async function uploadImageToServer(file) {
+async function uploadImageToServer(file, kind = "main") {
   if (!file) return "";
   if (file.size > 30 * 1024 * 1024) { showToast("الصورة كبيرة جداً: " + file.name, true); return ""; }
-  const formData = new FormData();
-  formData.append("image", await compress(file), "img.jpg");
-  try {
-    const res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_KEY}`, { method: "POST", body: formData });
-    const data = await res.json();
-    if (data && data.success) return data.data.url;
-    showToast("فشل الرفع: " + (data?.error?.message || "خطأ بالسيرفر"), true);
-  } catch (err) {
-    showToast("خطأ في شبكة الرفع: " + err.message, true);
+  const blob = await compress(file); let lastErr = "";
+  for (const key of keysFor(kind)) {
+    try {
+      const formData = new FormData(); formData.append("image", blob, "img.jpg");
+      const res = await fetch(`https://api.imgbb.com/1/upload?key=${key}`, { method: "POST", body: formData });
+      const data = await res.json();
+      if (data && data.success) return data.data.url;
+      lastErr = data?.error?.message || "خطأ بالسيرفر";
+    } catch (err) { lastErr = err.message; }
   }
+  showToast("فشل الرفع: " + lastErr, true);
   return "";
 }
 
@@ -892,7 +899,7 @@ function renderCatImg() {
 $("c-file").addEventListener("change", async e => {
   const f = e.target.files[0]; if (!f) return;
   $("c-imgInfo").textContent = "جارٍ رفع الصورة...";
-  const url = await uploadImageToServer(f);
+  const url = await uploadImageToServer(f, "cat");
   if (url) { $("c-image").value = url; $("c-imgInfo").textContent = "اضغط على الصورة لتغييرها"; }
   else $("c-imgInfo").textContent = "فشل الرفع.";
   renderCatImg(); e.target.value = "";
@@ -1153,7 +1160,7 @@ function addFlavorRow(data = {}) {
   fileIn.addEventListener("change", async () => {
     const f = fileIn.files[0]; if (!f) return;
     picBtn.textContent = "جارٍ الرفع...";
-    const url = await uploadImageToServer(f);
+    const url = await uploadImageToServer(f, "flavor");
     if (url) { row.dataset.image = url; thumb.src = url; thumb.hidden = false; picBtn.textContent = "تغيير"; }
     else picBtn.textContent = "📷 صورة";
     fileIn.value = "";
@@ -1909,4 +1916,4 @@ async function exportDataCSV() {
 }
 </script>
 </body>
-        </html>
+  </html>
