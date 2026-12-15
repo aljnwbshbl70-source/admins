@@ -202,7 +202,15 @@ button.danger:hover { background: var(--bad); color: #fff; }
 .ocard .r{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
 .pics{display:flex;gap:8px;flex-wrap:wrap}.pics img{width:90px;height:90px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
 .info b{white-space:normal!important;overflow:visible!important;overflow-wrap:anywhere}
-</style>
+
+.vipbox{border:1.5px solid var(--accent);border-radius:14px;padding:12px;margin-top:12px;background:var(--bg)}
+.code{width:100%;min-height:240px;font-family:ui-monospace,Consolas,monospace;font-size:13px;line-height:1.5;direction:ltr;text-align:left;tab-size:2;white-space:pre;overflow:auto}
+.vtabs{display:flex;gap:8px;margin-bottom:8px}
+.vtabs button.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.vlinks{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.vlinks .lk{display:flex;gap:6px;align-items:center}
+.vlinks input{direction:ltr;font-size:12px;padding:7px 10px}
+</style></style>
 </head>
 <body>
 
@@ -326,6 +334,21 @@ button.danger:hover { background: var(--bad); color: #fff; }
               <div id="p-countryList" class="ctylist" hidden></div>
             </div>
 
+          <label class="check" style="margin-top:14px"><input id="p-vip" type="checkbox"> منتج VIP (واجهة برمجية، أكتب الكود بنفسي)</label>
+          <div id="vipBox" class="vipbox" hidden>
+            <div class="vtabs"><button type="button" class="on" data-vt="html">HTML</button><button type="button" data-vt="css">CSS</button><button type="button" data-vt="js">JS</button></div>
+            <textarea id="v-html" class="code" dir="ltr" spellcheck="false" placeholder="<div class='box'>...</div>"></textarea>
+            <textarea id="v-css" class="code" dir="ltr" spellcheck="false" hidden placeholder=".box{padding:10px}"></textarea>
+            <textarea id="v-js" class="code" dir="ltr" spellcheck="false" hidden placeholder="// كودك هنا"></textarea>
+            <div class="acts" style="margin-top:10px">
+              <button type="button" id="v-imgBtn" class="secondary">🖼️ تحويل الصور إلى رابط</button>
+              <button type="button" id="v-prev" class="secondary">👁️ معاينة الواجهة</button>
+              <input id="v-files" type="file" accept="image/*" multiple class="vh">
+            </div>
+            <p class="hint" id="v-imgInfo"></p>
+            <div id="v-links" class="vlinks"></div>
+            <p class="hint">المتجر يوفر لك: <b>astorh.add({id,name,price,image,size,qty})</b> لإضافة قطعة، <b>astorh.buy([...])</b> لإضافة مجموعة وفتح السلة، و<b>astorh.openCart()</b> لفتح السلة.</p>
+          </div>
           <div class="sec-title">الأحجام والأسعار</div>
           <div id="sizesContainer" class="builder-box" style="padding:0;border:0;background:none"></div>
           <button type="button" id="addSizeBtn" class="addbox"><span>＋</span><b>أضف حجم وسعر</b><small>مثال: 100 مل بسعر 45 ر.س — تقدر تضيف أكثر من حجم</small></button>
@@ -594,12 +617,6 @@ const REQUIRE_LOGIN = true;
 const OWNER_EMAIL = "aljnwbshbl70@gmail.com"; let ownerEmail = OWNER_EMAIL;
 const toEmail = u => u.includes("@") ? u : "u" + [...u].map(c => c.codePointAt(0).toString(16)).join("-") + "@staff.local";
 const IMGBB_KEY = "ecc70a772677138fa33e8029ff4070db";
-/* مفاتيح الرفع: كل نوع صور له مفتاحه عشان ما يتزاحمون، والرئيسية تدور على الثلاثة.
-   وإذا مفتاح فشل (حد الرفع مثلاً) يجرّب اللي بعده تلقائياً */
-const KEY_FLAVOR = "9a800e555a66a5b88c6ded1a5fc088ea", KEY_CAT = "ec752a5e0f91b1fa671e3852d1f15af5";
-const KEYS = { flavor: [KEY_FLAVOR, IMGBB_KEY, KEY_CAT], cat: [KEY_CAT, IMGBB_KEY, KEY_FLAVOR], main: [IMGBB_KEY, KEY_FLAVOR, KEY_CAT] };
-let _mainRot = 0;
-function keysFor(kind) { const l = (KEYS[kind] || KEYS.main).slice(); if (kind === "main") { const r = _mainRot++ % l.length; return [...l.slice(r), ...l.slice(0, r)]; } return l; }
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -768,20 +785,19 @@ if (REQUIRE_LOGIN) {
 }
 
 /* ---------- الرفع (ImgBB) ---------- */
-async function uploadImageToServer(file, kind = "main") {
+async function uploadImageToServer(file) {
   if (!file) return "";
   if (file.size > 30 * 1024 * 1024) { showToast("الصورة كبيرة جداً: " + file.name, true); return ""; }
-  const blob = await compress(file); let lastErr = "";
-  for (const key of keysFor(kind)) {
-    try {
-      const formData = new FormData(); formData.append("image", blob, "img.jpg");
-      const res = await fetch(`https://api.imgbb.com/1/upload?key=${key}`, { method: "POST", body: formData });
-      const data = await res.json();
-      if (data && data.success) return data.data.url;
-      lastErr = data?.error?.message || "خطأ بالسيرفر";
-    } catch (err) { lastErr = err.message; }
+  const formData = new FormData();
+  formData.append("image", await compress(file), "img.jpg");
+  try {
+    const res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_KEY}`, { method: "POST", body: formData });
+    const data = await res.json();
+    if (data && data.success) return data.data.url;
+    showToast("فشل الرفع: " + (data?.error?.message || "خطأ بالسيرفر"), true);
+  } catch (err) {
+    showToast("خطأ في شبكة الرفع: " + err.message, true);
   }
-  showToast("فشل الرفع: " + lastErr, true);
   return "";
 }
 
@@ -899,7 +915,7 @@ function renderCatImg() {
 $("c-file").addEventListener("change", async e => {
   const f = e.target.files[0]; if (!f) return;
   $("c-imgInfo").textContent = "جارٍ رفع الصورة...";
-  const url = await uploadImageToServer(f, "cat");
+  const url = await uploadImageToServer(f);
   if (url) { $("c-image").value = url; $("c-imgInfo").textContent = "اضغط على الصورة لتغييرها"; }
   else $("c-imgInfo").textContent = "فشل الرفع.";
   renderCatImg(); e.target.value = "";
@@ -1053,6 +1069,7 @@ function renderProductRow(prod) {
       <span>من ${esc(prod.minPrice || 0)} ر.س</span>
       <span class="badge ${esc(prod.status)}">${esc(STATUS_LABELS[prod.status] || "")}</span>
       ${prod.featured ? '<span class="badge featured">مميز</span>' : ""}
+      ${prod.vip ? '<span class="badge featured">VIP</span>' : ""}
     </div>`;
 
   const acts = createElement("div", "", "acts");
@@ -1160,7 +1177,7 @@ function addFlavorRow(data = {}) {
   fileIn.addEventListener("change", async () => {
     const f = fileIn.files[0]; if (!f) return;
     picBtn.textContent = "جارٍ الرفع...";
-    const url = await uploadImageToServer(f, "flavor");
+    const url = await uploadImageToServer(f);
     if (url) { row.dataset.image = url; thumb.src = url; thumb.hidden = false; picBtn.textContent = "تغيير"; }
     else picBtn.textContent = "📷 صورة";
     fileIn.value = "";
@@ -1273,6 +1290,13 @@ function openForm(product = null) {
   $("flavorsContainer").replaceChildren();
   (product?.flavors?.length ? product.flavors : []).forEach(addFlavorRow);
 
+  $("p-vip").checked = !!product?.vip;
+  $("vipBox").hidden = !product?.vip;
+  $("v-html").value = product?.vipCode?.html || "";
+  $("v-css").value = product?.vipCode?.css || "";
+  $("v-js").value = product?.vipCode?.js || "";
+  $("v-links").replaceChildren();
+  showVt("html");
   renderImagesGallery();
   syncOpts();
   $("pForm").hidden = false;
@@ -1284,8 +1308,8 @@ $("p-cancel").addEventListener("click", () => { $("pForm").hidden = true; });
 $("pForm").addEventListener("submit", async e => {
   e.preventDefault();
   if (uploadingProduct) { showToast("انتظر حتى ينتهي رفع الصور", true); return; }
-  const sizes = readSizesFromUI();
-  if (!sizes.length) { showToast("يرجى إضافة حجم واحد على الأقل مع سعره", true); return; }
+  const isVip = $("p-vip").checked, sizes = readSizesFromUI();
+  if (!isVip && !sizes.length) { showToast("يرجى إضافة حجم واحد على الأقل مع سعره", true); return; }
 
   const catId = $("p-cat").value;
   const categoryObj = cats.find(c => c.id === catId) || {};
@@ -1300,7 +1324,9 @@ $("pForm").addEventListener("submit", async e => {
     images: currentImages,
     sizes,
     flavors: readFlavorsFromUI(),
-    minPrice: Math.min(...sizes.map(s => s.price)),
+    minPrice: sizes.length ? Math.min(...sizes.map(s => s.price)) : 0,
+    vip: isVip,
+    vipCode: isVip ? vipRead() : null,
     keywords: $("p-keywords").value.trim(), badge: $("p-badge").value.trim(), oldPrice: Number($("p-oldPrice").value) || 0, offer: $("p-offer").checked,
     loc: ($("p-branch").value || locState.big) ? { branch: $("p-branch").value, big: locState.big, zoom: locState.zoom, x: locState.x, y: locState.y } : null,
     status: $("p-status").value,
@@ -1333,6 +1359,65 @@ async function deleteProduct(product) {
     showToast("تم الحذف بنجاح");
     loadProducts(true);
   } catch (err) { showToast("فشل حذف المنتج", true); }
+}
+
+/* ---------- VIP: محرر الكود ---------- */
+function showVt(k) {
+  document.querySelectorAll("[data-vt]").forEach(x => x.classList.toggle("on", x.dataset.vt === k));
+  ["html", "css", "js"].forEach(n => $("v-" + n).hidden = n !== k);
+}
+document.querySelectorAll("[data-vt]").forEach(b => b.addEventListener("click", () => showVt(b.dataset.vt)));
+$("p-vip").addEventListener("change", () => { $("vipBox").hidden = !$("p-vip").checked; });
+
+function vipRead() { return { html: $("v-html").value, css: $("v-css").value, js: $("v-js").value }; }
+
+function buildVipDoc(v = {}) {
+  return `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;font-family:system-ui,sans-serif}${v.css || ""}</style></head><body>${v.html || ""}
+<script>
+window.astorh={
+  add:function(i){parent.postMessage({type:"astorh-add",item:i},"*")},
+  buy:function(a){(a||[]).forEach(function(i){parent.postMessage({type:"astorh-add",item:i},"*")});parent.postMessage({type:"astorh-open-cart"},"*")},
+  openCart:function(){parent.postMessage({type:"astorh-open-cart"},"*")}
+};
+try{new ResizeObserver(function(){parent.postMessage({type:"astorh-h",h:document.documentElement.scrollHeight},"*")}).observe(document.body)}catch(e){}
+<\/script>
+<script>${v.js || ""}<\/script></body></html>`;
+}
+
+$("v-prev").addEventListener("click", () => {
+  const f = document.createElement("iframe");
+  f.srcdoc = buildVipDoc(vipRead());
+  f.style.cssText = "width:100%;min-height:460px;border:0;border-radius:12px;background:#fff";
+  showModal([createElement("h2", "معاينة الواجهة"), f]);
+});
+
+$("v-imgBtn").addEventListener("click", () => $("v-files").click());
+$("v-files").addEventListener("change", async e => {
+  const files = [...e.target.files];
+  for (let i = 0; i < files.length; i++) {
+    $("v-imgInfo").textContent = `جارٍ الرفع ${i + 1} من ${files.length}...`;
+    const url = await uploadImageToServer(files[i]);
+    if (url) addVipLink(url);
+  }
+  if (files.length) $("v-imgInfo").textContent = "تم. انسخ الرابط أو أدرجه في الكود مباشرة";
+  e.target.value = "";
+});
+function addVipLink(url) {
+  const row = createElement("div", "", "lk");
+  const inp = document.createElement("input");
+  inp.value = url; inp.readOnly = true; inp.style.flex = "1";
+  row.append(inp,
+    createButton("نسخ", () => navigator.clipboard?.writeText(url).then(() => showToast("تم نسخ الرابط ✓"))),
+    createButton("إدراج في HTML", () => {
+      showVt("html");
+      insertAtCursor($("v-html"), `<img src="${url}" alt="" style="width:100%;display:block">`);
+    }));
+  $("v-links").prepend(row);
+}
+function insertAtCursor(ta, text) {
+  const s = ta.selectionStart ?? ta.value.length, e2 = ta.selectionEnd ?? s;
+  ta.value = ta.value.slice(0, s) + text + ta.value.slice(e2);
+  ta.focus(); ta.selectionStart = ta.selectionEnd = s + text.length;
 }
 
 /* ---------- المعاينة ---------- */
@@ -1916,4 +2001,4 @@ async function exportDataCSV() {
 }
 </script>
 </body>
-  </html>
+</html>
