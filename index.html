@@ -323,8 +323,7 @@ button.danger:hover { background: var(--bad); color: #fff; }
           <label class="check"><input id="v-featured" type="checkbox"> منتج مميز (يظهر في الصفحة الأولى)</label>
           <div class="sec-title">صورة الواجهة (الغلاف)</div>
           <p class="hint">هذي الصورة اللي تظهر على بطاقة المنتج في المتجر.</p>
-          <div class="acts"><button type="button" id="v-coverBtn" class="secondary">🖼️ اختيار صورة الواجهة</button></div>
-          <img id="v-coverPrev" alt="" style="display:none;width:120px;height:120px;object-fit:cover;border-radius:14px;margin-top:8px;border:1px solid var(--line)">
+          <div id="v-coverStage"></div>
           <input id="v-coverFile" type="file" accept="image/*" class="vh">
 
           <div class="sec-title">ملف الواجهة (index.html)</div>
@@ -1077,7 +1076,7 @@ function renderProductRow(prod) {
   const img = document.createElement("img");
   img.className = "thumb";
   img.alt = "";
-  img.src = (prod.images && prod.images[0]) || NO_IMG;
+  img.src = prod.cover || (prod.images && prod.images[0]) || NO_IMG;
   img.onerror = () => { img.onerror = null; img.src = NO_IMG; };
 
   const info = createElement("div", "", "info");
@@ -1377,7 +1376,7 @@ async function deleteProduct(product) {
 
 /* ---------- منتج VIP: ملف واجهة كامل ---------- */
 let vEditId = null, vImages = [], vCover = "", vCode = "";
-const VIP_BRIDGE = '<script>window.astorh={add:function(i){parent.postMessage({type:"astorh-add",item:i},"*")},buy:function(a){(a||[]).forEach(function(i){parent.postMessage({type:"astorh-add",item:i},"*")});parent.postMessage({type:"astorh-open-cart"},"*")},openCart:function(){parent.postMessage({type:"astorh-open-cart"},"*")}};try{new ResizeObserver(function(){parent.postMessage({type:"astorh-h",h:document.documentElement.scrollHeight},"*")}).observe(document.documentElement)}catch(e){}<\/script>';
+const VIP_BRIDGE = '<script>window.astorh={add:function(i){parent.postMessage({type:"astorh-add",item:i},"*")},buy:function(a){(a||[]).forEach(function(i){parent.postMessage({type:"astorh-add",item:i},"*")});parent.postMessage({type:"astorh-open-cart"},"*")},openCart:function(){parent.postMessage({type:"astorh-open-cart"},"*")},comments:function(){parent.postMessage({type:"astorh-comments"},"*")}};try{new ResizeObserver(function(){parent.postMessage({type:"astorh-h",h:document.documentElement.scrollHeight},"*")}).observe(document.documentElement)}catch(e){}<\/script>';
 function vipSrc(html, vars = "") {
   const inj = VIP_BRIDGE + (vars ? `<style>:root{${vars}}</style>` : "");
   return /<\/head>/i.test(html) ? html.replace(/<\/head>/i, inj + "</head>") : inj + html;
@@ -1461,7 +1460,7 @@ $("vForm").addEventListener("submit", async e => {
     brandId: "", brandName: "", description: "", usage: "", country: "", video: "", keywords: "", badge: "",
     oldPrice: 0, offer: false, loc: null,
     images: vImages, sizes: [], flavors: [], minPrice: 0,
-    status: $("v-status").value, featured: $("v-featured").checked, cover: vCover, code: vCode,
+    status: $("v-status").value, featured: $("v-featured").checked, cover: vCover || vImages[0] || "", code: vCode,
     vip: true,
     updatedAt: serverTimestamp()
   };
@@ -1498,10 +1497,17 @@ async function copyText(t) {
 
 /* صورة الواجهة (الغلاف) لمنتج VIP */
 function paintCover() {
-  const i = $("v-coverPrev");
-  i.src = vCover || ""; i.style.display = vCover ? "block" : "none";
+  const st = $("v-coverStage");
+  if (!st) return;
+  if (vCover) {
+    const i = document.createElement("img");
+    i.className = "pv-main"; i.src = vCover; i.alt = ""; i.style.cursor = "pointer";
+    i.onclick = () => $("v-coverFile").click();
+    st.replaceChildren(i, createElement("p", "اضغط على الصورة لتغييرها", "hint"));
+  } else {
+    st.replaceChildren(plusTile("أضف صورة الواجهة", "اضغط واختر صورة تظهر على بطاقة المنتج في المتجر", null, "v-coverFile"));
+  }
 }
-$("v-coverBtn").addEventListener("click", () => $("v-coverFile").click());
 $("v-coverFile").addEventListener("change", async e => {
   const f = e.target.files[0]; if (!f) return;
   $("v-info").textContent = "جارٍ رفع صورة الواجهة...";
