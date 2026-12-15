@@ -320,6 +320,13 @@ button.danger:hover { background: var(--bad); color: #fff; }
           <label for="v-status">حالة المنتج</label>
           <select id="v-status"><option value="available">متوفر للطلب</option><option value="soldout">نافد من المخزن</option><option value="hidden">مخفي عن الزبائن</option></select>
 
+          <label class="check"><input id="v-featured" type="checkbox"> منتج مميز (يظهر في الصفحة الأولى)</label>
+          <div class="sec-title">صورة الواجهة (الغلاف)</div>
+          <p class="hint">هذي الصورة اللي تظهر على بطاقة المنتج في المتجر.</p>
+          <div class="acts"><button type="button" id="v-coverBtn" class="secondary">🖼️ اختيار صورة الواجهة</button></div>
+          <img id="v-coverPrev" alt="" style="display:none;width:120px;height:120px;object-fit:cover;border-radius:14px;margin-top:8px;border:1px solid var(--line)">
+          <input id="v-coverFile" type="file" accept="image/*" class="vh">
+
           <div class="sec-title">ملف الواجهة (index.html)</div>
           <p class="hint">ارفع ملف index.html كامل، أو الصق كوده هنا. المتجر يقرأه كملف كامل.</p>
           <input id="v-file" type="file" accept=".html,.htm,text/html" style="margin-bottom:8px">
@@ -894,12 +901,13 @@ function renderCatsList() {
 
     const info = createElement("div", "", "info");
     info.append(createElement("b", cat.name),
-      createElement("div", `ترتيب: ${cat.order || 0} • ${cat.active !== false ? "ظاهر" : "مخفي"}`, "meta"));
+      createElement("div", `كود: ${cat.code || "—"} • مود: ${cat.mainType === "herbs" ? "عطارة" : "عناية"} • ترتيب: ${cat.order || 0} • ${cat.active !== false ? "ظاهر" : "مخفي"}`, "meta"));
 
     const acts = createElement("div", "", "acts");
     acts.append(
       createButton("تعديل", () => startEditCat(cat)),
       createButton(cat.active === false ? "إظهار" : "إخفاء", () => toggleCatStatus(cat)),
+      createButton("📋 ترميز", () => copyText(catSnippet(cat))),
       createButton("حذف", () => deleteCategory(cat), "danger")
     );
     row.append(img, info, acts);
@@ -948,7 +956,8 @@ $("cForm").addEventListener("submit", async e => {
     parentId: $("c-parent").value || null,
     image: $("c-image").value,
     order: Number($("c-order").value) || 0,
-    active: $("c-active").checked
+    active: $("c-active").checked,
+    code: (cats.find(c => c.id === editCatId) || {}).code || makeCode("CAT")
   };
   try {
     if (editCatId) await updateDoc(doc(db, "categories", editCatId), payload);
@@ -1075,7 +1084,7 @@ function renderProductRow(prod) {
   info.innerHTML = `
     <b>${esc(prod.name)}</b>
     <div class="meta">
-      <span>${esc(prod.categoryName || "بدون قسم")}</span> •
+      <span>كود: ${esc(prod.code || "—")}</span> • <span>${esc(prod.categoryName || "بدون قسم")}</span> •
       <span>من ${esc(prod.minPrice || 0)} ر.س</span>
       <span class="badge ${esc(prod.status)}">${esc(STATUS_LABELS[prod.status] || "")}</span>
       ${prod.featured ? '<span class="badge featured">مميز</span>' : ""}
@@ -1088,6 +1097,7 @@ function renderProductRow(prod) {
     createButton("تعديل", () => prod.vip ? openVipForm(prod) : openForm(prod)),
     createButton("نسخ", () => { openForm(prod); editProdId = null; $("pTitle").textContent = "منتج جديد (نسخة)"; $("p-name").value = prod.name + " (نسخة)"; }),
     createButton(prod.status === "hidden" ? "إظهار" : "إخفاء", () => toggleProductStatus(prod)),
+    createButton("📋 ترميز", () => copyText(prodSnippet(prod))),
     createButton("حذف", () => deleteProduct(prod), "danger")
   );
   const cs = createElement("select");
@@ -1333,6 +1343,7 @@ $("pForm").addEventListener("submit", async e => {
     loc: ($("p-branch").value || locState.big) ? { branch: $("p-branch").value, big: locState.big, zoom: locState.zoom, x: locState.x, y: locState.y } : null,
     status: $("p-status").value,
     featured: $("p-featured").checked,
+    code: (products.find(x => x.id === editProdId) || {}).code || makeCode("PRD"),
     updatedAt: serverTimestamp()
   };
 
@@ -1365,9 +1376,12 @@ async function deleteProduct(product) {
 }
 
 /* ---------- منتج VIP: ملف واجهة كامل ---------- */
-let vEditId = null, vImages = [];
+let vEditId = null, vImages = [], vCover = "", vCode = "";
 const VIP_BRIDGE = '<script>window.astorh={add:function(i){parent.postMessage({type:"astorh-add",item:i},"*")},buy:function(a){(a||[]).forEach(function(i){parent.postMessage({type:"astorh-add",item:i},"*")});parent.postMessage({type:"astorh-open-cart"},"*")},openCart:function(){parent.postMessage({type:"astorh-open-cart"},"*")}};try{new ResizeObserver(function(){parent.postMessage({type:"astorh-h",h:document.documentElement.scrollHeight},"*")}).observe(document.documentElement)}catch(e){}<\/script>';
-function vipSrc(html) { return /<\/head>/i.test(html) ? html.replace(/<\/head>/i, VIP_BRIDGE + "</head>") : VIP_BRIDGE + html; }
+function vipSrc(html, vars = "") {
+  const inj = VIP_BRIDGE + (vars ? `<style>:root{${vars}}</style>` : "");
+  return /<\/head>/i.test(html) ? html.replace(/<\/head>/i, inj + "</head>") : inj + html;
+}
 
 function paintVLinks() {
   $("v-links").replaceChildren(...vImages.map((u, i) => {
@@ -1389,6 +1403,10 @@ function insertAtCursor(ta, text) {
 function openVipForm(prod = null) {
   vEditId = prod ? prod.id : null;
   vImages = [...(prod?.images || [])];
+  vCover = prod?.cover || "";
+  vCode = prod?.code || makeCode("PRD");
+  $("v-featured").checked = !!prod?.featured;
+  paintCover();
   $("vTitle").textContent = prod ? "تعديل منتج VIP" : "منتج VIP جديد";
   $("v-name").value = prod?.name || "";
   populateCatSelect($("v-cat"), false);
@@ -1435,6 +1453,7 @@ $("vForm").addEventListener("submit", async e => {
   e.preventDefault();
   const html = $("v-html").value;
   if (!html.trim()) { showToast("ضع ملف الواجهة أولاً", true); return; }
+  if (html.length > 900000) { showToast("الملف كبير (أكثر من 900 كيلو). استخدم روابط للصور والفيديو بدل تضمينها داخل الملف", true); return; }
   const catId = $("v-cat").value, cat = cats.find(c => c.id === catId) || {};
   const payload = {
     name: $("v-name").value.trim(),
@@ -1442,7 +1461,7 @@ $("vForm").addEventListener("submit", async e => {
     brandId: "", brandName: "", description: "", usage: "", country: "", video: "", keywords: "", badge: "",
     oldPrice: 0, offer: false, loc: null,
     images: vImages, sizes: [], flavors: [], minPrice: 0,
-    status: $("v-status").value, featured: false,
+    status: $("v-status").value, featured: $("v-featured").checked, cover: vCover, code: vCode,
     vip: true,
     updatedAt: serverTimestamp()
   };
@@ -1456,6 +1475,39 @@ $("vForm").addEventListener("submit", async e => {
     $("vForm").hidden = true;
     loadProducts(true);
   } catch (err) { showToast("خطأ أثناء الحفظ: " + err.message, true); }
+});
+
+/* ---------- الترميز: كود لكل قسم ومنتج ---------- */
+function makeCode(prefix) { return prefix + "-" + Math.random().toString(36).slice(2, 7).toUpperCase(); }
+const MODE_AR = t => (t === "herbs" ? "عطارة (herbs)" : "عناية (care)");
+function catSnippet(c) {
+  return `// قسم: ${c.name} | كود القسم: ${c.code || "احفظ القسم لتوليد الكود"} | المود: ${MODE_AR(c.mainType)}`;
+}
+function prodSnippet(p) {
+  const cat = cats.find(c => c.id === p.categoryId) || {};
+  const code = p.code || p.id;
+  const head = `// منتج: ${p.name} | كود المنتج: ${code} | كود القسم: ${cat.code || "—"} | المود: ${MODE_AR(cat.mainType)}`;
+  if (p.vip) return head + "\n// منتج VIP: يفتح كملف كامل من قائمة المنتجات";
+  const lines = (p.sizes || []).map(s => `astorh.add({ id: ${JSON.stringify(code + "-" + s.label)}, name: ${JSON.stringify(p.name)}, price: ${s.price}, image: ${JSON.stringify((p.images || [])[0] || "")}, size: ${JSON.stringify(s.label)}, qty: 1 });`);
+  return [head, ...lines].join("\n");
+}
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); showToast("تم نسخ الترميز ✓"); }
+  catch { showToast("تعذر النسخ، انسخ يدوياً", true); }
+}
+
+/* صورة الواجهة (الغلاف) لمنتج VIP */
+function paintCover() {
+  const i = $("v-coverPrev");
+  i.src = vCover || ""; i.style.display = vCover ? "block" : "none";
+}
+$("v-coverBtn").addEventListener("click", () => $("v-coverFile").click());
+$("v-coverFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  $("v-info").textContent = "جارٍ رفع صورة الواجهة...";
+  const u = await uploadImageToServer(f);
+  if (u) { vCover = u; paintCover(); $("v-info").textContent = "تم اختيار صورة الواجهة ✓"; }
+  e.target.value = "";
 });
 
 /* ---------- المعاينة ---------- */
