@@ -204,6 +204,10 @@ button.danger:hover { background: var(--bad); color: #fff; }
 .info b{white-space:normal!important;overflow:visible!important;overflow-wrap:anywhere}
 
 .code{width:100%;min-height:320px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.5;direction:ltr;text-align:left;white-space:pre;overflow:auto}
+.urlbox{display:flex;gap:6px;align-items:center;margin-top:6px}
+.urlbox input{direction:ltr;font-size:12px;padding:8px 10px;flex:1;min-width:0}
+.urlbox button{white-space:nowrap}
+.flavor-row .urlbox{grid-column:1/-1}
 .vlinks{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .vlinks .lk{display:flex;gap:6px;align-items:center}
 .vlinks input{direction:ltr;font-size:12px;padding:7px 10px}
@@ -632,7 +636,8 @@ const firebaseConfig = {
 const REQUIRE_LOGIN = true;
 const OWNER_EMAIL = "aljnwbshbl70@gmail.com"; let ownerEmail = OWNER_EMAIL;
 const toEmail = u => u.includes("@") ? u : "u" + [...u].map(c => c.codePointAt(0).toString(16)).join("-") + "@staff.local";
-const IMGBB_KEY = "ecc70a772677138fa33e8029ff4070db";
+const IMGBB_KEYS = ["9d6070826d427d7e1157c0ce9f9515e5", "6c498cf25ffc0976460eed6055c129c4"];
+let imgbbTurn = 0;
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -805,15 +810,23 @@ async function uploadImageToServer(file) {
   if (!file) return "";
   if (file.size > 30 * 1024 * 1024) { showToast("الصورة كبيرة جداً: " + file.name, true); return ""; }
   const formData = new FormData();
-  formData.append("image", await compress(file), "img.jpg");
-  try {
-    const res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_KEY}`, { method: "POST", body: formData });
-    const data = await res.json();
-    if (data && data.success) return data.data.url;
-    showToast("فشل الرفع: " + (data?.error?.message || "خطأ بالسيرفر"), true);
-  } catch (err) {
-    showToast("خطأ في شبكة الرفع: " + err.message, true);
+  showToast("جارٍ ضغط الصورة ورفعها...");
+  const small = await compress(file);
+  formData.append("image", small, "img." + (small.type === "image/webp" ? "webp" : small.type === "image/png" ? "png" : "jpg"));
+  const start = imgbbTurn++; // كل رفعة تبدأ بمفتاح غير اللي قبلها
+  let lastError = "";
+  for (let i = 0; i < IMGBB_KEYS.length; i++) { // لو فشل مفتاح نجرب الثاني
+    const key = IMGBB_KEYS[(start + i) % IMGBB_KEYS.length];
+    try {
+      const res = await fetch(`https://api.imgbb.com/1/upload?key=${key}`, { method: "POST", body: formData });
+      const data = await res.json();
+      if (data && data.success) return data.data.url;
+      lastError = "فشل الرفع: " + (data?.error?.message || "خطأ بالسيرفر");
+    } catch (err) {
+      lastError = "خطأ في شبكة الرفع: " + err.message;
+    }
   }
+  showToast(lastError + " — استخدم حقل الرابط تحت زر الرفع", true);
   return "";
 }
 
@@ -1203,6 +1216,7 @@ function addFlavorRow(data = {}) {
   });
   imgCell.append(thumb, picBtn, fileIn);
   row.append(nameInput, extraInput, imgCell, createButton("✕", () => row.remove(), "danger"));
+  row.append(urlFallback(null, v => { row.dataset.image = v; thumb.src = v; thumb.hidden = false; picBtn.textContent = "تغيير"; }, "أو الصق رابط صورة النكهة (https://...)"));
   $("flavorsContainer").append(row);
 }
 $("addFlavorBtn").addEventListener("click", () => addFlavorRow());
@@ -1888,14 +1902,30 @@ const EX = [["careLive","b"],["stepImages","t"],["aboutText","t"],["privacyText"
 $("x-annFile").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; const u = await uploadImageToServer(f); if (u) { $("x-annImg").value = u; showToast("تم رفع صورة الإعلان — اضغط حفظ"); } e.target.value = ""; });
 $("x-logoFile").addEventListener("change", async e => { const f = e.target.files[0]; if (!f) return; const u = await uploadImageToServer(f); if (u) { $("x-logoUrl").value = u; showToast("تم رفع الشعار — اضغط حفظ"); } e.target.value = ""; });
 $("x-bgFiles").addEventListener("change", async e => { const t = $("x-bgImages"), n = t.value.split("\n").map(x => x.trim()).filter(Boolean); for (const f of [...e.target.files]) { if (n.length >= 10) break; const u = await uploadImageToServer(f); if (u) n.push(u); } t.value = n.join("\n"); e.target.value = ""; showToast("تم رفع الخلفيات — اضغط حفظ"); });
-async function compress(file, max = 1000, q = 0.74) {
+const TARGET_BYTES = 250 * 1024;
+const toBlob = (c, t, q) => new Promise(r => c.toBlob(r, t, q));
+async function compress(file, max = 1400) {
   try {
-    const bmp = await createImageBitmap(file), k = Math.min(1, max / Math.max(bmp.width, bmp.height));
-    const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-    const x = c.getContext("2d"); x.drawImage(bmp, 0, 0, c.width, c.height);
-    let b = await new Promise(r => c.toBlob(r, "image/webp", q));
-    if (!b || b.type !== "image/webp") { x.globalCompositeOperation = "destination-over"; x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); b = await new Promise(r => c.toBlob(r, "image/jpeg", q)); }
-    return b && b.size < file.size ? b : file;
+    if (!/^image\//.test(file.type) || file.type === "image/gif") return file;
+    if (file.size <= 120 * 1024) return file;
+    const bmp = await createImageBitmap(file);
+    let k = Math.min(1, max / Math.max(bmp.width, bmp.height)), best = null;
+    for (let round = 0; round < 5 && !(best && best.size <= TARGET_BYTES); round++) {
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+      const x = c.getContext("2d"); x.drawImage(bmp, 0, 0, c.width, c.height);
+      for (const q of [0.85, 0.72, 0.6, 0.48]) {
+        let bl = await toBlob(c, "image/webp", q);
+        if (!bl || bl.type !== "image/webp") {
+          x.globalCompositeOperation = "destination-over"; x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.globalCompositeOperation = "source-over";
+          bl = await toBlob(c, "image/jpeg", q);
+        }
+        if (bl && (!best || bl.size < best.size)) best = bl;
+        if (best && best.size <= TARGET_BYTES) break;
+      }
+      k *= 0.8;
+    }
+    return best && best.size < file.size ? best : file;
   } catch { return file; }
 }
 async function recompressAll() {
@@ -2095,6 +2125,27 @@ async function exportDataCSV() {
     URL.revokeObjectURL(url);
   } catch (err) { showToast("فشل التصدير: " + err.message, true); }
 }
+
+/* ---------- حقل رابط بديل تحت كل رفع (إذا فشل الرفع اليدوي) ---------- */
+function urlFallback(anchor, onUrl, ph = "أو الصق رابط الصورة (https://...) إذا فشل الرفع") {
+  const box = createElement("div", "", "urlbox"), inp = document.createElement("input");
+  inp.type = "url"; inp.dir = "ltr"; inp.placeholder = ph;
+  const add = createButton("إضافة الرابط", () => {
+    const v = inp.value.trim();
+    if (!/^https:\/\//i.test(v)) { showToast("الرابط لازم يبدأ بـ https://", true); return; }
+    onUrl(v); inp.value = ""; showToast("تمت إضافة الرابط ✓");
+  }, "secondary");
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); add.click(); } });
+  box.append(inp, add);
+  if (anchor) anchor.insertAdjacentElement("afterend", box);
+  return box;
+}
+urlFallback($("p-imgInfo"), v => { currentImages.push(v); renderImagesGallery(); });
+urlFallback($("c-imgInfo"), v => { $("c-image").value = v; $("c-imgInfo").textContent = "اضغط على الصورة لتغييرها"; renderCatImg(); });
+urlFallback($("v-coverStage"), v => { vCover = v; paintCover(); }, "أو الصق رابط صورة الواجهة (https://...)");
+urlFallback($("v-info"), v => { vImages.push(v); paintVLinks(); });
+urlFallback($("p-locBigF"), v => { locState.big = v; renderLoc(); syncOpts(); }, "أو الصق رابط الصورة الكبيرة (https://...)");
+urlFallback($("p-locZoomF"), v => { locState.zoom = v; renderLoc(); }, "أو الصق رابط الصورة المقرّبة (https://...)");
 </script>
 </body>
-</html>
+  </html>
