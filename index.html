@@ -245,6 +245,7 @@ button.danger:hover { background: var(--bad); color: #fff; }
       <button data-v="orders">📦 الطلبات والمبيعات</button>
       <button data-v="cats">📁 الأقسام والتصنيفات</button>
       <button data-v="brands">♕ الماركات</button>
+      <button data-v="contacts">📞 أرقام التواصل</button>
       <button data-v="guides">📘 تعليمات الاستخدام</button>
       <button data-v="cust">👥 الزبائن</button>
       <button data-v="mine">📦 طلباتي والتقييمات</button>
@@ -520,6 +521,11 @@ button.danger:hover { background: var(--bad); color: #fff; }
       <input id="brQ" type="search" placeholder="🔍 ابحث عن ماركة" style="margin-bottom:12px">
       <div id="brGrid" class="boxgrid"></div>
     </section>
+    <section class="view" id="v-contacts" hidden>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1>أرقام التواصل</h1><button type="button" class="secondary" id="ctAdd">＋ رقم جديد</button></div>
+      <p class="sub">تظهر للزبون في نافذة زر «تواصل» بالمتجر. التغيير يظهر فوراً دون تعديل الكود.</p>
+      <div id="ctGrid" class="boxgrid"></div>
+    </section>
     <section class="view" id="v-guides" hidden>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1>تعليمات الاستخدام</h1><button type="button" class="secondary" id="gdAdd">＋ تعليمات جديدة</button></div>
       <p class="sub">كل قسم (فيديو، الشراء، التوصيل...) يظهر للزبون منفصلاً</p>
@@ -739,6 +745,7 @@ function go(viewName) {
   if (viewName === "offers") loadOffers();
   if (viewName === "team") loadTeam();
   if (viewName === "brands") loadBrandsView();
+  if (viewName === "contacts") loadContactsView();
   if (viewName === "guides") loadGuides();
 }
 
@@ -1805,12 +1812,24 @@ async function loadCmGrouped() {
         const row = createElement("div", "", "meta");
         row.style.cssText = "display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:4px";
         const t = createElement("span", `👤 ${U.name}: ${m.text}`);
-        row.append(t, createButton("حذف", async () => {
+        const repBox = createElement("div", "", "meta"); repBox.style.cssText = "margin:4px 14px 0 0";
+        const loadReps = async () => {
+          try {
+            const rs = await getDocs(query(collection(db, "comments", m.id, "replies"), orderBy("createdAt")));
+            repBox.replaceChildren(...rs.docs.map(d => { const x = d.data(), r2 = createElement("div", `↩ ${x.role === "store" ? "🏪 " : ""}${x.by}: ${x.text}`); r2.style.cssText = "display:flex;justify-content:space-between;gap:8px;margin-top:3px";
+              r2.append(createButton("حذف", async () => { if (!confirm("حذف الرد؟")) return; try { await deleteDoc(doc(db, "comments", m.id, "replies", d.id)); loadReps(); } catch (e) { showToast("تعذر الحذف: " + e.message, true); } }, "danger")); return r2; }));
+          } catch (e) { repBox.textContent = "تعذر تحميل الردود"; }
+        };
+        row.append(t, createButton("ردود", loadReps), createButton("رد", async () => {
+          const txt = prompt("اكتب ردك (يظهر للجميع باسم المتجر):"); if (!txt || !txt.trim()) return;
+          try { await addDoc(collection(db, "comments", m.id, "replies"), { text: txt.trim().slice(0, 500), by: $("s-storeName")?.value?.trim() || "أسطورة العروس", role: "store", uid: auth.currentUser.uid, createdAt: serverTimestamp() }); showToast("تم الرد ✓"); loadReps(); }
+          catch (e) { showToast("تعذر الرد: " + e.message, true); }
+        }), createButton("حذف", async () => {
           if (!confirm("حذف هذا التعليق نهائياً؟")) return;
           try { await deleteDoc(doc(db, "comments", m.id)); showToast("تم حذف التعليق ✓"); loadCmGrouped(); }
           catch (e) { showToast("تعذر الحذف: " + e.message, true); }
         }, "danger"));
-        inf.append(row);
+        inf.append(row, repBox);
       }));
       r.append(inf); return r;
     }) : [createElement("p", "لا توجد تعليقات.", "hint")]));
@@ -2064,6 +2083,48 @@ function brandForm(b = {}) {
 }
 $("brAdd").addEventListener("click", () => brandForm());
 $("brQ").addEventListener("input", drawBrands);
+
+/* ---------- أرقام التواصل (نافذة زر التواصل في المتجر) ---------- */
+function normContactPhone(v) {
+  let d = String(v || "").replace(/[٠-٩]/g, c => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace(/\D/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  if (/^05\d{8}$/.test(d)) d = "966" + d.slice(1);
+  else if (/^5\d{8}$/.test(d)) d = "966" + d;
+  return /^\d{8,15}$/.test(d) ? d : "";
+}
+let contacts = null;
+async function fetchContacts() {
+  contacts = (await getDocs(collection(db, "contactNumbers"))).docs.map(d => ({ id: d.id, ...d.data() })).sort((x, y) => (x.order || 0) - (y.order || 0) || (x.name || "").localeCompare(y.name || "", "ar"));
+  return contacts;
+}
+function drawContacts() {
+  $("ctGrid").replaceChildren(boxButton("＋ إضافة رقم", "", "", () => contactForm()),
+    ...(contacts || []).map(c => boxButton(c.name, "", `${c.kind === "staff" ? "موظف" : "مساعد آلي"} • ${c.phone}${c.active === false ? " • مخفي" : ""}`, () => contactForm(c))));
+}
+async function loadContactsView() {
+  $("ctGrid").replaceChildren(createElement("p", "جارٍ التحميل...", "hint"));
+  try { await fetchContacts(); drawContacts(); }
+  catch (e) { $("ctGrid").replaceChildren(createElement("p", "تعذر التحميل (تأكد من نشر القواعد الجديدة)", "hint"), createButton("إعادة المحاولة", loadContactsView)); }
+}
+function contactForm(c = {}) {
+  const [l1, name] = field("اسم الرقم (مثال: خدمة العملاء الآلية الأولى)", c.name), [l2, role] = field("الوظيفة (اختياري)", c.role),
+    [l3, phone] = field("رقم واتساب (مثال: 05XXXXXXXX أو 9665XXXXXXXX)", c.phone, "input", { dir: "ltr", inputmode: "tel" }), [l4, order] = field("الترتيب", c.order ?? 0, "input", { type: "number" });
+  const kind = document.createElement("select"); kind.append(new Option("مساعد آلي (بوت)", "bot"), new Option("موظف (تواصل بشري)", "staff")); kind.value = c.kind === "staff" ? "staff" : "bot";
+  const active = Object.assign(document.createElement("input"), { type: "checkbox", checked: c.active !== false }), al = createElement("label", "", "check"); al.append(active, " ظاهر للزبائن");
+  const save = createButton("💾 حفظ الرقم", async () => {
+    const p = normContactPhone(phone.value);
+    if (!name.value.trim()) { showToast("اكتب اسم الرقم", true); return; }
+    if (!p) { showToast("رقم الواتساب غير صحيح", true); return; }
+    if ((contacts || []).some(x => x.phone === p && x.id !== c.id)) { showToast("هذا الرقم مضاف مسبقاً", true); return; }
+    save.disabled = true;
+    const data = { name: name.value.trim(), role: role.value.trim(), phone: p, kind: kind.value, active: active.checked, order: Number(order.value) || 0, updatedAt: serverTimestamp() };
+    try { if (c.id) await updateDoc(doc(db, "contactNumbers", c.id), data); else await addDoc(collection(db, "contactNumbers"), data); $("modal").hidden = true; showToast("تم الحفظ ✓"); loadContactsView(); }
+    catch (e) { save.disabled = false; showToast("تعذر الحفظ: " + e.message, true); }
+  }, "main");
+  const del = c.id ? createButton("🗑️ حذف الرقم", async () => { if (!confirm("حذف الرقم؟")) return; try { await deleteDoc(doc(db, "contactNumbers", c.id)); $("modal").hidden = true; loadContactsView(); } catch { showToast("تعذر الحذف", true); } }, "danger") : null;
+  showModal([createElement("h2", c.id ? "تعديل الرقم" : "رقم جديد"), l1, name, l2, role, l3, phone, createElement("label", "النوع"), kind, l4, order, al, save, ...(del ? [del] : [])]);
+}
+$("ctAdd").addEventListener("click", () => contactForm());
 
 /* ---------- تعليمات الاستخدام ---------- */
 let guides = null;
