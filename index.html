@@ -293,6 +293,22 @@ button.danger:hover { background: var(--bad); color: #fff; }
           <p class="sub">اختصارات للعمليات الكبيرة</p>
           <div style="display:flex; flex-direction:column; gap:10px;">
             <button class="secondary" id="qa-prod" type="button">+ إضافة منتج جديد فوراً</button>
+            <button class="secondary" id="qa-box" type="button">📦 استيراد بوكس من صفحته</button>
+            <div id="boxImport" class="card" hidden style="margin-top:10px">
+              <h3 style="margin:0 0 8px">استيراد بوكس</h3>
+              <p class="hint" style="margin:0 0 8px">الصق كود صفحة البوكس كما هو. تُستخرج الأسماء العربية والأسعار والصور فقط، وتُحفظ كلها <b>مخفية</b> حتى تراجعها وتنشرها.</p>
+              <label for="bi-slug">المعرّف المختصر (إنجليزي، يُستخدم لإعادة الاستيراد بلا تكرار)</label>
+              <input id="bi-slug" dir="ltr" placeholder="bicano-beauty" value="bicano-beauty">
+              <label for="bi-cat">القسم</label>
+              <select id="bi-cat"></select>
+              <label for="bi-html">كود صفحة البوكس</label>
+              <textarea id="bi-html" dir="ltr" rows="6" placeholder="<div class=&quot;hero-card&quot;>..."></textarea>
+              <div class="acts" style="margin-top:8px">
+                <button type="button" id="bi-preview">معاينة</button>
+                <button type="button" class="main" id="bi-commit" disabled>حفظ كمخفي</button>
+              </div>
+              <div id="bi-result" style="margin-top:10px"></div>
+            </div>
             <button class="secondary" id="qa-cat" type="button">+ إضافة قسم جديد</button>
             <button class="secondary" id="qa-csv" type="button">📥 تصدير المنتجات إلى ملف CSV</button>
           </div>
@@ -443,7 +459,7 @@ button.danger:hover { background: var(--bad); color: #fff; }
       <details class="card" style="padding:12px"><summary style="cursor:pointer;font-weight:700">⚙️ تصفية بالتاريخ وتصدير</summary>
         <div class="grid2"><div><label for="o-from">من تاريخ</label><input id="o-from" type="date"></div><div><label for="o-to">إلى تاريخ</label><input id="o-to" type="date"></div></div>
         <div class="acts" style="margin-top:10px"><button type="button" class="secondary" id="oRefresh">🔄 تحديث</button><button type="button" class="secondary" id="oExport">⬇️ تصدير Excel</button></div>
-        <select id="o-status" hidden><option value=""></option><option value="new"></option><option value="buying"></option><option value="bought"></option><option value="preparing"></option><option value="delivering"></option><option value="done"></option><option value="cancelled"></option></select>
+        <select id="o-status" hidden><option value=""></option><option value="new"></option><option value="buying"></option><option value="bought"></option><option value="preparing"></option><option value="delivering"></option><option value="done"></option><option value="failed"></option><option value="cancelled"></option></select>
       </details>
       <p class="hint" id="o-sum"></p>
       <div class="card">
@@ -626,6 +642,7 @@ button.danger:hover { background: var(--bad); color: #fff; }
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script type="module">
+import { extractBox, planBoxImport } from "./box-core.mjs";
 const COUNTRIES = [["السعودية","🇸🇦"],["الإمارات","🇦🇪"],["الكويت","🇰🇼"],["قطر","🇶🇦"],["البحرين","🇧🇭"],["عُمان","🇴🇲"],["اليمن","🇾🇪"],["مصر","🇪🇬"],["الأردن","🇯🇴"],["لبنان","🇱🇧"],["سوريا","🇸🇾"],["العراق","🇮🇶"],["فلسطين","🇵🇸"],["المغرب","🇲🇦"],["الجزائر","🇩🇿"],["تونس","🇹🇳"],["ليبيا","🇱🇾"],["السودان","🇸🇩"],["تركيا","🇹🇷"],["إيران","🇮🇷"],["الهند","🇮🇳"],["باكستان","🇵🇰"],["الصين","🇨🇳"],["اليابان","🇯🇵"],["كوريا الجنوبية","🇰🇷"],["تايلاند","🇹🇭"],["ماليزيا","🇲🇾"],["إندونيسيا","🇮🇩"],["فرنسا","🇫🇷"],["ألمانيا","🇩🇪"],["إيطاليا","🇮🇹"],["إسبانيا","🇪🇸"],["المملكة المتحدة","🇬🇧"],["الولايات المتحدة","🇺🇸"],["البرازيل","🇧🇷"]];
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
@@ -652,7 +669,7 @@ const db = getFirestore(app);
 const $ = id => document.getElementById(id);
 const PAGE_SIZE = 20;
 const STATUS_LABELS = { available: "متوفر", soldout: "نافد", hidden: "مخفي" };
-const ORDER_STATUSES = { new: "جديد", buying: "جاري الشراء", bought: "تم الشراء", preparing: "قيد التجهيز", delivering: "في الطريق", done: "تم التسليم", cancelled: "ملغي" };
+const ORDER_STATUSES = { new: "جديد", buying: "جاري الشراء", bought: "تم الشراء", preparing: "قيد التجهيز", delivering: "في الطريق", done: "تم التسليم", failed: "تعذّر التسليم", cancelled: "ملغي" };
 const UNITS = ["مل", "لتر", "جرام", "كيلو", "حبة", "عبوة", "كرتون", "طقم", "تولة", "أونصة"];
 const NO_IMG = "data:image/svg+xml;charset=utf-8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" fill="#e4dce8"/><text x="60" y="66" font-size="14" text-anchor="middle" fill="#8a7d92" font-family="sans-serif">بدون صورة</text></svg>');
 
@@ -680,6 +697,7 @@ function createElement(tag, text = "", className = "") {
   return el;
 }
 
+async function bumpCatalog() { try { await updateDoc(doc(db, "settings", "store"), { catalogVersion: Date.now() }); } catch {} }
 function createButton(text, onClick, extraClass = "") {
   const btn = document.createElement("button");
   btn.type = "button";
@@ -760,6 +778,58 @@ document.querySelectorAll(".tiles button").forEach(b => b.addEventListener("clic
 $("menuBtn").addEventListener("click", () => $("side").classList.toggle("open"));
 
 $("qa-prod").addEventListener("click", () => { go("prods"); openForm(null); });
+
+/* ===== استيراد البوكس: معاينة أولاً، ثم حفظ كمخفي ===== */
+let boxPlan = null;
+function fillBoxCats() {
+  const sel = $("bi-cat");
+  sel.replaceChildren(...cats.filter(c => c.active !== false).map(c => createElement("option", c.name || c.id, "")));
+  sel.querySelectorAll("option").forEach((o, i) => { o.value = cats.filter(c => c.active !== false)[i].id; });
+}
+$("qa-box").addEventListener("click", () => {
+  const p = $("boxImport"); p.hidden = !p.hidden;
+  if (!p.hidden) { fillBoxCats(); go("prods"); p.scrollIntoView({ behavior: "smooth", block: "start" }); }
+});
+$("bi-preview").addEventListener("click", async () => {
+  const out = $("bi-result"); out.replaceChildren(); boxPlan = null; $("bi-commit").disabled = true;
+  try {
+    const slug = $("bi-slug").value.trim().toLowerCase();
+    const catId = $("bi-cat").value;
+    const cat = cats.find(c => c.id === catId) || {};
+    const html = $("bi-html").value;
+    if (!html.trim()) throw new Error("الصق كود الصفحة أولاً");
+    const ex = extractBox(html);
+    const probe = planBoxImport(ex, { slug, categoryId: catId, categoryName: cat.name || "" });
+    // أي معرّف موجود مسبقاً يُعامل كتحديث (لا يُغيّر حالته)
+    const existing = new Set();
+    for (const o of probe.ops) { const s = await getDoc(doc(db, "products", o.id)); if (s.exists()) existing.add(o.id); }
+    boxPlan = planBoxImport(ex, { slug, categoryId: catId, categoryName: cat.name || "", existingIds: existing });
+    const sm = boxPlan.summary;
+    out.append(createElement("p", `البوكس: ${sm.box} • ${sm.price} ر.س${sm.oldPrice ? " (قديم " + sm.oldPrice + ")" : ""}`, ""));
+    out.append(createElement("p", `قطع: ${sm.items} • جديد: ${sm.newCount} • تحديث: ${sm.updateCount}`, "hint"));
+    for (const w of boxPlan.warnings) out.append(createElement("p", "⚠️ " + w, "hint"));
+    const list = createElement("ul", "", "");
+    boxPlan.ops.forEach(o => list.append(createElement("li", `${o.data.name} — ${o.data.sizes[0].price} ر.س ${o.isNew ? "(جديد)" : "(تحديث)"}`, "")));
+    out.append(list);
+    $("bi-commit").disabled = false;
+  } catch (e) { out.append(createElement("p", "❌ " + e.message, "")); }
+});
+$("bi-commit").addEventListener("click", async () => {
+  if (!boxPlan) return;
+  const btn = $("bi-commit"); btn.disabled = true;
+  try {
+    for (const o of boxPlan.ops) {
+      const data = { ...o.data, updatedAt: serverTimestamp() };
+      if (o.isNew) data.createdAt = serverTimestamp();
+      await setDoc(doc(db, "products", o.id), data, { merge: true });
+    }
+    await bumpCatalog();
+    showToast(`تم الحفظ: ${boxPlan.ops.length} منتج (مخفية حتى تنشرها)`);
+    $("bi-result").replaceChildren(createElement("p", "✓ تم الحفظ كمخفي. انشرها من قائمة المنتجات عند المراجعة.", ""));
+    boxPlan = null;
+    loadProducts(true);
+  } catch (e) { showToast("تعذر الحفظ: " + e.message, true); btn.disabled = false; }
+});
 $("qa-cat").addEventListener("click", () => go("cats"));
 $("qa-csv").addEventListener("click", exportDataCSV);
 
@@ -981,6 +1051,7 @@ $("cForm").addEventListener("submit", async e => {
   try {
     if (editCatId) await updateDoc(doc(db, "categories", editCatId), payload);
     else await addDoc(collection(db, "categories"), { ...payload, createdAt: serverTimestamp() });
+    await bumpCatalog();
     showToast("تم حفظ القسم بنجاح");
     resetCatForm();
     await loadCategories();
@@ -1022,6 +1093,7 @@ $("c-cancel").addEventListener("click", resetCatForm);
 async function toggleCatStatus(cat) {
   try {
     await updateDoc(doc(db, "categories", cat.id), { active: cat.active === false });
+    await bumpCatalog();
     await loadCategories();
     renderCatsList();
   } catch (err) { showToast("فشل التعديل", true); }
@@ -1032,6 +1104,7 @@ async function deleteCategory(cat) {
   if (!confirm(`هل أنت متأكد من حذف القسم "${cat.name}"؟`)) return;
   try {
     await deleteDoc(doc(db, "categories", cat.id));
+    await bumpCatalog();
     showToast("تم حذف القسم");
     await loadCategories();
     renderCatsList();
@@ -1125,7 +1198,7 @@ function renderProductRow(prod) {
   if (prod.country && !COUNTRIES.some(([n, f]) => `${f} ${n}` === prod.country)) cs.append(new Option(prod.country, prod.country));
   cs.value = prod.country || "";
   const csave = createButton("💾 حفظ البلد", async () => {
-    try { await updateDoc(doc(db, "products", prod.id), { country: cs.value }); prod.country = cs.value; showToast("تم حفظ بلد المنشأ ✓"); }
+    try { await updateDoc(doc(db, "products", prod.id), { country: cs.value }); await bumpCatalog(); prod.country = cs.value; showToast("تم حفظ بلد المنشأ ✓"); }
     catch (e) { showToast("تعذر الحفظ: " + e.message, true); }
   }, "main");
   const cline = createElement("div", "", "");
@@ -1370,6 +1443,7 @@ $("pForm").addEventListener("submit", async e => {
   try {
     if (editProdId) await updateDoc(doc(db, "products", editProdId), payload);
     else await addDoc(collection(db, "products"), { ...payload, createdAt: serverTimestamp() });
+    await bumpCatalog();
     showToast("تم حفظ المنتج بنجاح!");
     $("pForm").hidden = true;
     loadProducts(true);
@@ -1381,6 +1455,7 @@ $("pForm").addEventListener("submit", async e => {
 async function toggleProductStatus(product) {
   try {
     await updateDoc(doc(db, "products", product.id), { status: product.status === "hidden" ? "available" : "hidden" });
+    await bumpCatalog();
     loadProducts(true);
   } catch (err) { showToast("فشل تعديل الحالة", true); }
 }
@@ -1389,6 +1464,7 @@ async function deleteProduct(product) {
   if (!confirm(`هل أنت متأكد من حذف المنتج "${product.name}" نهائياً؟`)) return;
   try {
     await deleteDoc(doc(db, "products", product.id));
+    await bumpCatalog();
     if (product.vip) await deleteDoc(doc(db, "vipPages", product.id)).catch(() => {});
     showToast("تم الحذف بنجاح");
     loadProducts(true);
@@ -1489,6 +1565,7 @@ $("vForm").addEventListener("submit", async e => {
     let id = vEditId;
     if (id) await updateDoc(doc(db, "products", id), payload);
     else id = (await addDoc(collection(db, "products"), { ...payload, createdAt: serverTimestamp() })).id;
+    await bumpCatalog();
     await setDoc(doc(db, "vipPages", id), { html, updatedAt: serverTimestamp() });
     vEditId = id;
     showToast("تم حفظ المنتج VIP ✓");
@@ -1617,7 +1694,7 @@ $("p-preview").addEventListener("click", () => {
 });
 
 /* ---------- الطلبات ---------- */
-const OTABS = [["", "الكل"], ["new", "🆕 جديد"], ["buying", "🛒 شراء"], ["preparing", "⏳ تجهيز"], ["bought", "✅ تم الشراء"], ["delivering", "🚚 بالطريق"], ["done", "🏁 مسلّم"], ["cancelled", "❌ ملغي"]];
+const OTABS = [["", "الكل"], ["new", "🆕 جديد"], ["buying", "🛒 شراء"], ["preparing", "⏳ تجهيز"], ["bought", "✅ تم الشراء"], ["delivering", "🚚 بالطريق"], ["done", "🏁 مسلّم"], ["failed", "⚠️ تعذّر"], ["cancelled", "❌ ملغي"]];
 const oCounts = {};
 function drawOTabs() {
   $("otabs").replaceChildren(...OTABS.map(([k, t]) => createButton(oCounts[k] === undefined ? t : `${t} (${oCounts[k]})`, () => { $("o-status").value = k; loadOrders(true); }, $("o-status").value === k ? "on" : "")));
@@ -1907,6 +1984,16 @@ async function loadTeam() {
   try { const rat = {}; (await getDocs(collection(db, "orders"))).docs.forEach(o => { const x = o.data(); if (x.courier && x.rating) (rat[x.courier] ??= []).push(x.rating); });
     const rt = n => rat[n] ? ` — ⭐ ${(rat[n].reduce((a, b) => a + b, 0) / rat[n].length).toFixed(1)} (${rat[n].length} تقييم)` : ""; const s = await getDocs(collection(db, "staff"));
     $("tList").replaceChildren(...(s.docs.length ? s.docs.map(d => { const r = createElement("div", "", "item"), inf = createElement("div", "", "info"); inf.append(createElement("b", (d.data().role === "courier" ? "🚚 " : "🔑 ") + d.data().username + rt(d.data().username)));
+      const data = d.data(), suspendedNow = data.active === false;
+      if (data.role === "courier") {
+        const st = suspendedNow ? "🚫 موقوف" : ({ available: "🟢 متاح", busy: "🟠 مشغول", offline: "⚪ غير متصل" })[data.availability] || "⚪ غير متصل";
+        inf.append(createElement("small", st, "hint"));
+        r.append(inf, createButton(suspendedNow ? "▶ تفعيل الحساب" : "⏸ إيقاف الحساب", async () => {
+          try { await updateDoc(doc(db, "staff", d.id), { active: suspendedNow }); showToast(suspendedNow ? "تم التفعيل" : "تم الإيقاف"); loadTeam(); }
+          catch { showToast("تعذر التحديث", true); }
+        }, suspendedNow ? "" : "danger"));
+        return r;
+      }
       r.append(inf, createButton("إزالة من القائمة", async () => { await deleteDoc(doc(db, "staff", d.id)); loadTeam(); }, "danger")); return r; }) : [createElement("p", "لا توجد حسابات إضافية.", "hint")]));
   } catch (e) { showToast("تعذر التحميل", true); }
 }
