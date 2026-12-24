@@ -249,6 +249,7 @@ button.danger:hover { background: var(--bad); color: #fff; }
       <button data-v="guides">📘 تعليمات الاستخدام</button>
       <button data-v="cust">👥 الزبائن</button>
       <button data-v="mine">📦 طلباتي والتقييمات</button>
+      <button data-v="coupons" class="own" hidden>🎟️ القسائم</button>
       <button data-v="offers">📣 العروض والردود</button>
       <button data-v="fb">📨 اقتراحات وبلاغات</button>
       <button data-v="team" class="own" hidden>🔑 فريق الإدارة</button>
@@ -537,6 +538,11 @@ button.danger:hover { background: var(--bad); color: #fff; }
       <input id="brQ" type="search" placeholder="🔍 ابحث عن ماركة" style="margin-bottom:12px">
       <div id="brGrid" class="boxgrid"></div>
     </section>
+    <section class="view" id="v-coupons" hidden>
+      <h1>القسائم</h1>
+      <p class="sub">نسبة أو مبلغ أو توصيل مجاني، على كل الأقسام أو أقسام محددة، بعدد استخدام ومدة تحددها.</p>
+      <div id="cpList" class="boxgrid"></div>
+    </section>
     <section class="view" id="v-contacts" hidden>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><h1>أرقام التواصل</h1><button type="button" class="secondary" id="ctAdd">＋ رقم جديد</button></div>
       <p class="sub">تظهر للزبون في نافذة زر «تواصل» بالمتجر. التغيير يظهر فوراً دون تعديل الكود.</p>
@@ -646,7 +652,7 @@ import { extractBox, planBoxImport } from "./box-core.mjs";
 const COUNTRIES = [["السعودية","🇸🇦"],["الإمارات","🇦🇪"],["الكويت","🇰🇼"],["قطر","🇶🇦"],["البحرين","🇧🇭"],["عُمان","🇴🇲"],["اليمن","🇾🇪"],["مصر","🇪🇬"],["الأردن","🇯🇴"],["لبنان","🇱🇧"],["سوريا","🇸🇾"],["العراق","🇮🇶"],["فلسطين","🇵🇸"],["المغرب","🇲🇦"],["الجزائر","🇩🇿"],["تونس","🇹🇳"],["ليبيا","🇱🇾"],["السودان","🇸🇩"],["تركيا","🇹🇷"],["إيران","🇮🇷"],["الهند","🇮🇳"],["باكستان","🇵🇰"],["الصين","🇨🇳"],["اليابان","🇯🇵"],["كوريا الجنوبية","🇰🇷"],["تايلاند","🇹🇭"],["ماليزيا","🇲🇾"],["إندونيسيا","🇮🇩"],["فرنسا","🇫🇷"],["ألمانيا","🇩🇪"],["إيطاليا","🇮🇹"],["إسبانيا","🇪🇸"],["المملكة المتحدة","🇬🇧"],["الولايات المتحدة","🇺🇸"],["البرازيل","🇧🇷"]];
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
-import { getFirestore, collection, addDoc, doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, getCountFromServer, query, where, orderBy, limit, startAfter, serverTimestamp, onSnapshot, deleteField } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+import { getFirestore, collection, addDoc, doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, getCountFromServer, query, where, orderBy, limit, startAfter, serverTimestamp, onSnapshot, deleteField, Timestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDhZrTQ4QFM8AhznH5ArQa9A8_kY86G2vM",
@@ -765,6 +771,7 @@ function go(viewName) {
   if (viewName === "brands") loadBrandsView();
   if (viewName === "contacts") loadContactsView();
   if (viewName === "guides") loadGuides();
+  if (viewName === "coupons") loadCoupons();
 }
 
 $("nav").addEventListener("click", e => {
@@ -1801,6 +1808,8 @@ function showOrderDetailsModal(ord) {
     ...(ord.notes ? [createElement("p", `ملاحظات: ${ord.notes}`)] : []),
     ...(httpsPics(ord).length ? [(() => { const b = createElement("div", "", "pics"); httpsPics(ord).forEach(u => { const a = Object.assign(document.createElement("a"), { href: u, target: "_blank", rel: "noopener" }); a.append(Object.assign(document.createElement("img"), { src: u, alt: "صورة البيت" })); b.append(a); }); return b; })()] : []),
     ...(ord.locationUrl ? [Object.assign(createElement("a", "📍 فتح موقع العميل في الخرائط", "btn small"), { href: ord.locationUrl, target: "_blank", rel: "noopener" })] : []),
+    ...(ord.payment === "cash" ? [createElement("p", "طريقة الدفع: كاش")] : []),
+    ...(ord.coupon ? [createElement("p", `قسيمة: ${ord.coupon}${ord.couponDiscount > 0 ? ` (خصم ${ord.couponDiscount} ر.س)` : " (توصيل مجاني)"}`)] : []),
     createElement("hr"),
     createElement("h3", "المنتجات المطلوبة:")
   ];
@@ -2212,6 +2221,79 @@ function contactForm(c = {}) {
   showModal([createElement("h2", c.id ? "تعديل الرقم" : "رقم جديد"), l1, name, l2, role, l3, phone, createElement("label", "النوع"), kind, l4, order, al, save, ...(del ? [del] : [])]);
 }
 $("ctAdd").addEventListener("click", () => contactForm());
+
+/* ---------- القسائم (للمالك) ---------- */
+let coupons = [];
+const COUPON_TYPES = { percent: "نسبة %", amount: "مبلغ بالريال", freeship: "توصيل مجاني" };
+const couponDay = ts => ts?.toDate ? new Date(ts.toDate().getTime() + 3 * 3600e3).toISOString().slice(0, 10) : "";
+async function loadCoupons() {
+  $("cpList").replaceChildren(createElement("p", "جارٍ التحميل...", "hint"));
+  try {
+    coupons = (await getDocs(collection(db, "coupons"))).docs.map(d => ({ id: d.id, ...d.data() }));
+    drawCoupons();
+  } catch (e) { $("cpList").replaceChildren(createElement("p", "تعذر التحميل (تأكد من نشر القواعد الجديدة): " + e.message, "hint")); }
+}
+function drawCoupons() {
+  $("cpList").replaceChildren(boxButton("＋ قسيمة جديدة", "", "", () => couponForm()),
+    ...coupons.map(c => boxButton(c.id, "", `${c.type === "freeship" ? "توصيل مجاني" : c.value + (c.type === "percent" ? "%" : " ر.س")} • استُخدمت ${c.used || 0}${c.maxUses ? " من " + c.maxUses : ""}${c.active ? "" : " • موقوفة"}`, () => couponForm(c))));
+}
+function couponForm(c = null) {
+  const [l1, code] = field("رمز القسيمة (حروف إنجليزية وأرقام و - فقط)", c?.id || "", "input", { dir: "ltr", maxlength: "30" });
+  if (c) code.readOnly = true;
+  const type = document.createElement("select"); Object.entries(COUPON_TYPES).forEach(([k, v]) => type.append(new Option(v, k))); type.value = c?.type || "percent";
+  const num = (label, v) => field(label, v ?? "", "input", { type: "number", min: "0", step: "any" });
+  const [l2, value] = num("قيمة الخصم (مثال: 100 تعني 100% أو 100 ريال)", c?.value);
+  const [l3, maxDiscount] = num("أعلى مبلغ خصم (0 = بدون حد)", c?.maxDiscount ?? 0);
+  const [l4, minSubtotal] = num("أقل مجموع منتجات (0 = بدون)", c?.minSubtotal ?? 0);
+  const [l5, maxUses] = num("عدد الاستخدام الكلي: مرة، مرتين... (0 = مفتوح)", c?.maxUses ?? 1);
+  const [l6, perUser] = num("لكل عميل (0 = مفتوح)", c?.perUser ?? 1);
+  const [l7, perDay] = num("لكل عميل في اليوم (0 = مفتوح)", c?.perDay ?? 0);
+  const [l8, start] = field("تبدأ من تاريخ (اختياري)", c && couponDay(c.start) !== "2000-01-01" ? couponDay(c.start) : "", "input", { type: "date" });
+  const [l9, end] = field("إلى تاريخ (اختياري)", c && couponDay(c.end) !== "2100-01-01" ? couponDay(c.end) : "", "input", { type: "date" });
+  const check = (on, label) => { const i = Object.assign(document.createElement("input"), { type: "checkbox", checked: on }), l = createElement("label", "", "check"); l.append(i, " " + label); return [l, i]; };
+  const [al, active] = check(c ? c.active !== false : true, "القسيمة مفعّلة");
+  const [all, allCats] = check(!c?.categories?.length, "كل الأقسام");
+  const picks = createElement("div");
+  const boxes = cats.map(cat => { const [l, i] = check(!!c?.categories?.includes(cat.id), (cat.parentId ? "— " : "") + cat.name); picks.append(l); return [cat, i]; });
+  const syncCats = () => { picks.hidden = allCats.checked; };
+  allCats.addEventListener("change", syncCats); syncCats();
+  const syncType = () => { l2.hidden = value.hidden = l3.hidden = maxDiscount.hidden = type.value === "freeship"; };
+  type.addEventListener("change", syncType); syncType();
+
+  const save = createButton("💾 حفظ القسيمة", async () => {
+    const id = code.value.trim().toUpperCase().replace(/\s+/g, "");
+    if (!/^[A-Z0-9-]{3,30}$/.test(id)) { showToast("الرمز: 3 إلى 30 حرف إنجليزي أو رقم", true); return; }
+    const v = type.value === "freeship" ? 0 : Number(value.value);
+    if (type.value !== "freeship" && !(v > 0)) { showToast("اكتب قيمة الخصم", true); return; }
+    if (type.value === "percent" && v > 100) { showToast("النسبة لا تتجاوز 100", true); return; }
+    let categories = [];
+    if (!allCats.checked) {   // القسم الرئيسي يشمل أقسامه الفرعية
+      const picked = boxes.filter(([, i]) => i.checked).map(([cat]) => cat.id);
+      categories = cats.filter(x => picked.includes(x.id) || picked.includes(x.parentId)).map(x => x.id);
+      if (!categories.length) { showToast("اختر قسماً واحداً على الأقل", true); return; }
+    }
+    const n = i => Math.max(0, Math.floor(Number(i.value) || 0));
+    const data = {
+      type: type.value, value: v, categories, active: active.checked,
+      maxDiscount: Math.max(0, Number(maxDiscount.value) || 0), minSubtotal: Math.max(0, Number(minSubtotal.value) || 0),
+      maxUses: n(maxUses), perUser: n(perUser), perDay: n(perDay),
+      start: Timestamp.fromDate(new Date((start.value || "2000-01-01") + "T00:00:00+03:00")),
+      end: Timestamp.fromDate(new Date((end.value || "2100-01-01") + "T23:59:59+03:00"))
+    };
+    save.disabled = true;
+    try {
+      if (c) await updateDoc(doc(db, "coupons", id), data);
+      else {
+        if ((await getDoc(doc(db, "coupons", id))).exists()) { showToast("هذا الرمز موجود مسبقاً", true); save.disabled = false; return; }
+        await setDoc(doc(db, "coupons", id), { ...data, used: 0, lastOrder: "" });
+      }
+      $("modal").hidden = true; showToast("تم الحفظ ✓"); loadCoupons();
+    } catch (e) { save.disabled = false; showToast("تعذر الحفظ: " + e.message, true); }
+  }, "main");
+  const del = c ? createButton("🗑️ حذف القسيمة", async () => { if (!confirm("حذف القسيمة " + c.id + "؟")) return; try { await deleteDoc(doc(db, "coupons", c.id)); $("modal").hidden = true; loadCoupons(); } catch { showToast("تعذر الحذف", true); } }, "danger") : null;
+  showModal([createElement("h2", c ? "تعديل القسيمة" : "قسيمة جديدة"), l1, code, createElement("label", "نوع القسيمة"), type, l2, value, l3, maxDiscount,
+    all, picks, l4, minSubtotal, l5, maxUses, l6, perUser, l7, perDay, l8, start, l9, end, al, save, ...(del ? [del] : [])]);
+}
 
 /* ---------- تعليمات الاستخدام ---------- */
 let guides = null;
