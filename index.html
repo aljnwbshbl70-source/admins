@@ -541,6 +541,7 @@ button.danger:hover { background: var(--bad); color: #fff; }
     <section class="view" id="v-coupons" hidden>
       <h1>القسائم</h1>
       <p class="sub">نسبة أو مبلغ أو توصيل مجاني، على كل الأقسام أو أقسام محددة، بعدد استخدام ومدة تحددها.</p>
+      <div id="cpWarn" class="card" hidden></div>
       <div id="cpList" class="boxgrid"></div>
     </section>
     <section class="view" id="v-contacts" hidden>
@@ -651,7 +652,7 @@ button.danger:hover { background: var(--bad); color: #fff; }
 import { extractBox, planBoxImport } from "./box-core.mjs";
 const COUNTRIES = [["السعودية","🇸🇦"],["الإمارات","🇦🇪"],["الكويت","🇰🇼"],["قطر","🇶🇦"],["البحرين","🇧🇭"],["عُمان","🇴🇲"],["اليمن","🇾🇪"],["مصر","🇪🇬"],["الأردن","🇯🇴"],["لبنان","🇱🇧"],["سوريا","🇸🇾"],["العراق","🇮🇶"],["فلسطين","🇵🇸"],["المغرب","🇲🇦"],["الجزائر","🇩🇿"],["تونس","🇹🇳"],["ليبيا","🇱🇾"],["السودان","🇸🇩"],["تركيا","🇹🇷"],["إيران","🇮🇷"],["الهند","🇮🇳"],["باكستان","🇵🇰"],["الصين","🇨🇳"],["اليابان","🇯🇵"],["كوريا الجنوبية","🇰🇷"],["تايلاند","🇹🇭"],["ماليزيا","🇲🇾"],["إندونيسيا","🇮🇩"],["فرنسا","🇫🇷"],["ألمانيا","🇩🇪"],["إيطاليا","🇮🇹"],["إسبانيا","🇪🇸"],["المملكة المتحدة","🇬🇧"],["الولايات المتحدة","🇺🇸"],["البرازيل","🇧🇷"]];
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, sendEmailVerification } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import { getFirestore, collection, addDoc, doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, getCountFromServer, query, where, orderBy, limit, startAfter, serverTimestamp, onSnapshot, deleteField, Timestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -2226,7 +2227,27 @@ $("ctAdd").addEventListener("click", () => contactForm());
 let coupons = [];
 const COUPON_TYPES = { percent: "نسبة %", amount: "مبلغ بالريال", freeship: "توصيل مجاني" };
 const couponDay = ts => ts?.toDate ? new Date(ts.toDate().getTime() + 3 * 3600e3).toISOString().slice(0, 10) : "";
+/* القواعد تسمح بالحفظ للمالك فقط: إيميله المحدد في القواعد وموثّق. نوضّح السبب بدل رسالة Firebase */
+const RULES_OWNER = "aljnwbshbl70@gmail.com";
+async function couponOwnerCheck() {
+  const box = $("cpWarn"), u = auth.currentUser;
+  if (!u) return true;
+  try { await u.reload(); await u.getIdToken(true); } catch {}
+  const mail = (auth.currentUser.email || "").toLowerCase(), right = mail === RULES_OWNER, ok = right && auth.currentUser.emailVerified;
+  box.hidden = ok;
+  if (ok) return true;
+  if (!right) box.replaceChildren(createElement("p", `حفظ القسائم للمالك فقط (${RULES_OWNER}). أنت داخل بـ ${mail}`));
+  else box.replaceChildren(
+    createElement("p", "إيميلك غير موثّق، لذلك ترفض القواعد الحفظ. أرسل رابط التحقق، افتحه من بريدك (وشيّك الرسائل غير المرغوبة)، ثم ارجع واضغط «تحققت»."),
+    createButton("📧 أرسل رابط التحقق", async () => {
+      try { await sendEmailVerification(auth.currentUser); showToast("أرسلنا الرابط إلى " + mail); }
+      catch (e) { showToast(e.code === "auth/too-many-requests" ? "أرسلت كثير، انتظر شوي ثم جرّب" : "تعذر الإرسال: " + e.message, true); }
+    }, "main"),
+    createButton("✅ تحققت", async () => { if (await couponOwnerCheck()) showToast("تم التوثيق، احفظ القسيمة الآن ✓"); else showToast("لسه ما توثّق، افتح الرابط من بريدك", true); }));
+  return false;
+}
 async function loadCoupons() {
+  couponOwnerCheck();
   $("cpList").replaceChildren(createElement("p", "جارٍ التحميل...", "hint"));
   try {
     coupons = (await getDocs(collection(db, "coupons"))).docs.map(d => ({ id: d.id, ...d.data() }));
@@ -2261,6 +2282,7 @@ function couponForm(c = null) {
   type.addEventListener("change", syncType); syncType();
 
   const save = createButton("💾 حفظ القسيمة", async () => {
+    if (!(await couponOwnerCheck())) { $("modal").hidden = true; showToast("وثّق حساب المالك أولاً (التفاصيل أعلى الصفحة)", true); return; }
     const id = code.value.trim().toUpperCase().replace(/\s+/g, "");
     if (!/^[A-Z0-9-]{3,30}$/.test(id)) { showToast("الرمز: 3 إلى 30 حرف إنجليزي أو رقم", true); return; }
     const v = type.value === "freeship" ? 0 : Number(value.value);
