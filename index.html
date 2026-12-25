@@ -242,8 +242,7 @@ button.danger:hover { background: var(--bad); color: #fff; }
     <nav id="nav">
       <button data-v="dash" class="on">📊 الرئيسية والتحليلات</button>
       <button data-v="prods">🛍️ إدارة المنتجات</button>
-<button data-v="bulk">📦 الإضافة الجماعية</button>
-<button data-v="bimg">🔗 رفع الصور بالروابط</button>
+<button data-v="imp">📦 استيراد المنتجات</button>
 <button data-v="bedit">✏️ التعديل الجماعي</button>
       <button data-v="orders">📦 الطلبات والمبيعات</button>
       <button data-v="cats">📁 الأقسام والتصنيفات</button>
@@ -455,29 +454,49 @@ button.danger:hover { background: var(--bad); color: #fff; }
       </div>
     </section>
 
-    <section class="view" id="v-bulk" hidden>
-<h1>الإضافة الجماعية</h1>
-<p class="sub">ارفع ملف ZIP (أو CSV)، راجع المنتجات، أضف الصور، ثم احفظ الكل</p>
-<div class="card">
-<label for="bk-file">ملف الكتالوج</label><input id="bk-file" type="file" accept=".zip,.csv">
-<p class="hint" id="bk-info" aria-live="polite">المنتجات الموجودة بنفس الاسم لا تُضاف</p>
-<label for="bk-allcat">قسم للمنتجات التي لم يتحدد قسمها</label><select id="bk-allcat"></select>
-</div>
-<div id="bk-list"></div>
-<button type="button" class="main" id="bk-save" hidden style="width:100%;margin-top:14px"></button>
-</section>
+    <section class="view" id="v-imp" hidden>
+<h1>📦 استيراد المنتجات</h1>
+<p class="sub">ارفع ملف ZIP أو CSV، راجع التحليل، ثم أضف الكل بضغطة واحدة</p>
+<style>
+.im-drop{border:2px dashed var(--line);border-radius:14px;padding:22px;text-align:center;display:block;cursor:pointer}
+.im-drop:hover{border-color:var(--accent);background:var(--accent-light)}
+.im-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.im-stats button{flex-direction:column;gap:0;padding:10px 4px;font-size:.8rem}
+.im-stats b{font-size:1.5rem}
+.im-stats button.on{border-color:var(--accent);background:var(--accent-light);color:var(--accent)}
+.im-chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.im-thumb{width:56px;height:56px;border-radius:10px;object-fit:cover;background:var(--soft);flex-shrink:0}
+.im-item{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.im-item .info b{white-space:normal}
+.im-edit{width:100%}
+#im-start:disabled{opacity:.5;cursor:default}
+#im-bar{width:100%;height:10px;accent-color:var(--accent)}
+</style>
+<label class="card im-drop" for="im-file"><div style="font-size:2rem">📁</div><b>اختر ملف الكتالوج</b><p class="hint" id="im-info" aria-live="polite">ZIP أو CSV</p><input id="im-file" type="file" accept=".zip,.csv" class="vh"></label>
 
-<section class="view" id="v-bimg" hidden>
-<h1>رفع الصور بالروابط</h1>
-<p class="sub">ملف CSV أو ZIP فيه: اسم المنتج، رابط الصورة. للمنتج الجديد أضف: القسم الرئيسي، السعر (ريال)</p>
-<div id="bi-bar" style="position:sticky;top:0;z-index:5;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;justify-content:space-around;text-align:center;margin-bottom:14px">
-<div style="color:var(--ok)">تمت<br><b id="bi-done">0</b></div><div style="color:var(--bad)">مرفوضة<br><b id="bi-bad">0</b></div><div style="color:var(--warn)">قيد المعالجة<br><b id="bi-wait">0</b></div></div>
-<div class="card"><label for="bi-file">ملف الروابط</label><input id="bi-file" type="file" accept=".csv,.zip">
-<label class="check"><input id="bi-replace" type="checkbox"> استبدل الصور القديمة للمنتج الموجود</label>
-<p class="hint" id="bi-info" aria-live="polite">أكثر من صورة: افصل الروابط بمسافة داخل الخانة</p></div>
-<div id="bi-list"></div>
-<button type="button" class="main" id="bi-start" hidden style="width:100%;margin-top:14px">بدء الرفع</button>
-<button type="button" id="bi-retry" hidden style="width:100%;margin-top:8px">إعادة محاولة المرفوضة</button>
+<div id="im-panel" hidden>
+  <div class="im-stats" id="im-stats"></div>
+  <div class="im-chips" id="im-chips"></div>
+  <div class="card">
+    <div class="grid3">
+      <div><label for="im-status">حالة المنتجات الجديدة</label><select id="im-status"><option value="available">متوفر للطلب</option><option value="hidden">مخفي (للمراجعة أولاً)</option></select></div>
+      <div><label for="im-cat">قسم للي ما تحدد قسمه</label><select id="im-cat"></select></div>
+      <div><label class="check" style="margin-top:36px"><input id="im-addimg" type="checkbox"> أضف صور الملف للمنتجات الموجودة</label></div>
+    </div>
+    <button type="button" class="main" id="im-start" style="margin-top:14px"></button>
+  </div>
+</div>
+
+<div class="card" id="im-prog" hidden>
+  <b id="im-ptext"></b>
+  <progress id="im-bar" max="1" value="0"></progress>
+  <button type="button" class="secondary" id="im-retry" hidden>إعادة محاولة المرفوضة</button>
+  <p class="hint">صور الروابط يرفعها البوت، لازم يكون شغال. المنتجات بدون صور تُحفظ من هنا، فلا تقفل الصفحة حتى تطلع لك رسالة «حُفظ».</p>
+</div>
+
+<input id="im-q" type="search" placeholder="🔍 بحث بالاسم أو المنشأ" hidden style="margin-bottom:10px">
+<div id="im-list"></div>
+<button type="button" id="im-more" hidden style="width:100%;margin-top:10px">عرض المزيد</button>
 </section>
 
 <section class="view" id="v-bedit" hidden>
@@ -690,7 +709,7 @@ import { extractBox, planBoxImport } from "./box-core.mjs";
 const COUNTRIES = [["السعودية","🇸🇦"],["الإمارات","🇦🇪"],["الكويت","🇰🇼"],["قطر","🇶🇦"],["البحرين","🇧🇭"],["عُمان","🇴🇲"],["اليمن","🇾🇪"],["مصر","🇪🇬"],["الأردن","🇯🇴"],["لبنان","🇱🇧"],["سوريا","🇸🇾"],["العراق","🇮🇶"],["فلسطين","🇵🇸"],["المغرب","🇲🇦"],["الجزائر","🇩🇿"],["تونس","🇹🇳"],["ليبيا","🇱🇾"],["السودان","🇸🇩"],["تركيا","🇹🇷"],["إيران","🇮🇷"],["الهند","🇮🇳"],["باكستان","🇵🇰"],["الصين","🇨🇳"],["اليابان","🇯🇵"],["كوريا الجنوبية","🇰🇷"],["تايلاند","🇹🇭"],["ماليزيا","🇲🇾"],["إندونيسيا","🇮🇩"],["فرنسا","🇫🇷"],["ألمانيا","🇩🇪"],["إيطاليا","🇮🇹"],["إسبانيا","🇪🇸"],["المملكة المتحدة","🇬🇧"],["الولايات المتحدة","🇺🇸"],["البرازيل","🇧🇷"]];
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, sendEmailVerification } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
-import { getFirestore, collection, addDoc, doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, getCountFromServer, query, where, orderBy, limit, startAfter, serverTimestamp, onSnapshot, deleteField, Timestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+import { getFirestore, collection, addDoc, doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, getCountFromServer, query, where, orderBy, limit, startAfter, serverTimestamp, onSnapshot, deleteField, Timestamp, arrayUnion } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDhZrTQ4QFM8AhznH5ArQa9A8_kY86G2vM",
@@ -797,8 +816,7 @@ function go(viewName) {
   $("side").classList.remove("open");
 
   if (viewName === "dash") loadDashboard();
-if (viewName === "bulk") populateCatSelect($("bk-allcat"), false);
-  if (viewName === "bimg" && !biStop && localStorage.getItem("biJob")) biWatch(localStorage.getItem("biJob"));
+if (viewName === "imp" && !imStop && localStorage.getItem("imJob")) imWatch(localStorage.getItem("imJob"));
   if (viewName === "cats") { populateParentCatSelect(); renderCatsList(); renderCatImg(); syncOpts(); }
   if (viewName === "prods") loadProducts(true);
   if (viewName === "orders") loadOrders(true);
@@ -827,9 +845,8 @@ $("menuBtn").addEventListener("click", () => $("side").classList.toggle("open"))
 $("qa-prod").addEventListener("click", () => { go("prods"); openForm(null); });
 
 /* ===== الإضافة الجماعية ===== */
-let bkRows = [], bkBusy = false;
 const bkNorm = t => String(t || "").replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/\s+/g, " ").trim().toLowerCase();
-const bkNames = async () => new Set((await getDocs(collection(db, "products"))).docs.map(d => bkNorm(d.data().name)));
+const bkKey = (name, country) => bkNorm(name) + "|" + bkNorm(country);
 function bkCSV(t) {
 const rows = []; let row = [], v = "", q = false;
 t = t.replace(/^\uFEFF/, "") + "\n";
@@ -859,151 +876,232 @@ const find = (n, p) => cats.find(c => bkNorm(c.name) === bkNorm(n) && (!p || c.p
 const m = find(main);
 return ((sub && m && find(sub, m)) || m)?.id || "";
 }
-function bkCount() {
-$("bk-save").hidden = !bkRows.length;
-$("bk-save").textContent = `حفظ الكل (${bkRows.length} منتج)`;
-}
-function bkRow(r) {
-const el = createElement("div", "", "card");
-const f = (k, label, type = "text") => `<div><label>${label}<input data-k="${k}" type="${type}" step="any"></label></div>`;
-el.innerHTML = `<div class="grid3">${f("name", "اسم المنتج")}<div><label>القسم<select data-k="categoryId"></select></label></div>${f("price", "السعر (ر.س)", "number")}</div>
-<label>صورة المنتج<input data-img type="file" accept="image/*" multiple></label><div data-prev style="display:flex;gap:8px;flex-wrap:wrap"></div>
-<details><summary>باقي الحقول</summary><div class="grid3">${f("amount", "الكمية", "number")}<div><label>الوحدة<select data-k="unit"></select></label></div>${f("stock", "المخزون", "number")}
-<div><label>الماركة<select data-k="brandId"></select></label></div>${f("country", "بلد المنشأ")}<div><label>الحالة<select data-k="status"></select></label></div>
-${f("description", "الوصف")}${f("usage", "طريقة الاستخدام")}${f("video", "رابط الفيديو", "url")}${f("keywords", "كلمات البحث")}${f("badge", "الشارة")}${f("oldPrice", "السعر قبل الخصم", "number")}${f("kiloPrice", "سعر الكيلو", "number")}</div>
-<label class="check"><input data-k="useScale" type="checkbox"> يستخدم الميزان</label><label class="check"><input data-k="offer" type="checkbox"> ضمن العروض</label><label class="check"><input data-k="featured" type="checkbox"> منتج مميز</label></details>`;
-const g = k => el.querySelector(`[data-k="${k}"]`);
-populateCatSelect(g("categoryId"), false);
-UNITS.forEach(u => g("unit").append(new Option(u, u)));
-g("brandId").append(new Option("بدون ماركة", ""), ...brands.map(b => new Option(b.name, b.id)));
-[...$("p-status").options].forEach(o => g("status").append(new Option(o.text, o.value)));
-for (const k in r.data) g(k).value = r.data[k];
-el.querySelector("[data-img]").addEventListener("change", e => {
-r.files = [...e.target.files]; r.urls = null;
-el.querySelector("[data-prev]").replaceChildren(...r.files.map(file => { const i = new Image(); i.src = URL.createObjectURL(file); i.style.cssText = "width:72px;height:72px;object-fit:cover;border-radius:8px"; return i; }));
-});
-el.append(createButton("إزالة من القائمة", () => { bkRows = bkRows.filter(x => x !== r); el.remove(); bkCount(); }, "danger"));
-r.el = el; r.g = g; $("bk-list").append(el);
-}
-$("bk-file").addEventListener("change", async e => {
-const file = e.target.files[0]; if (!file || bkBusy) return;
-$("bk-list").replaceChildren(); bkRows = []; bkCount(); $("bk-info").textContent = "جارٍ قراءة الملف...";
-try {
-const text = await bkRead(file);
-await loadCategories(); await fetchBrands();
-populateCatSelect($("bk-allcat"), false);
-const seen = await bkNames(), skipped = [];
-for (const x of bkCSV(text)) {
-const name = x["اسم المنتج"]; if (!name) continue;
-if (seen.has(bkNorm(name))) { skipped.push(name); continue; }
-seen.add(bkNorm(name));
-const country = x["بلد المنشأ"] || "";
-const r = { files: [], data: { name, categoryId: bkCat(x["القسم الرئيسي"], x["الفرع"]), price: x["السعر (ريال)"] || "", amount: 1, unit: "حبة", stock: 10, brandId: "", country: country.startsWith("يُحدد") ? "" : country, description: x["الوصف"] || "", usage: x["طريقة الاستخدام"] || "", keywords: (x["كلمات البحث (SEO)"] || x["كلمات البحث"] || ""), status: "available" } };
-if (x["الحجم"]) { const n = parseFloat(x["الحجم"]), u = UNITS.find(u => x["الحجم"].includes(u)); if (n > 0 && u) Object.assign(r.data, { amount: n, unit: u }); }
-bkRows.push(r); bkRow(r);
-}
-bkCount();
-$("bk-info").textContent = `جديد: ${bkRows.length} • موجود أو مكرر (تم تخطيه): ${skipped.length}${skipped.length ? " — " + skipped.join("، ") : ""}`;
-} catch (err) { $("bk-info").textContent = "تعذر قراءة الملف: " + err.message; }
-e.target.value = "";
-});
-$("bk-allcat").addEventListener("change", e => bkRows.forEach(r => { if (!r.g("categoryId").value) r.g("categoryId").value = e.target.value; }));
-$("bk-save").addEventListener("click", async () => {
-if (bkBusy) return;
-bkBusy = true; $("bk-save").disabled = $("bk-file").disabled = true;
-let saved = 0; const failed = [];
-try {
-const seen = await bkNames();
-for (const r of [...bkRows]) {
-const val = k => r.g(k).value.trim(), num = k => Number(val(k)) || 0, on = k => r.g(k).checked;
-const name = val("name"), price = num("price"), amount = num("amount"), categoryId = val("categoryId");
-const why = !name ? "بدون اسم" : seen.has(bkNorm(name)) ? "الاسم موجود" : !categoryId ? "اختر القسم" : !(price > 0 && amount > 0) ? "السعر أو الكمية ناقصة" : "";
-if (why) { failed.push(`${name} (${why})`); continue; }
-$("bk-save").textContent = `جارٍ حفظ: ${name}`;
-try {
-if (!r.urls) {
-const urls = [];
-for (const file of r.files) { const u = await uploadImageToServer(file); if (!u) throw new Error("فشل رفع الصورة"); urls.push(u); }
-r.urls = urls;
-}
-const unit = val("unit"), brandId = val("brandId");
-await addDoc(collection(db, "products"), {
-name, categoryId, categoryName: cats.find(c => c.id === categoryId)?.name || "",
-brandId, brandName: brandId ? r.g("brandId").selectedOptions[0].textContent : "",
-description: val("description"), usage: val("usage"), country: val("country"), useScale: on("useScale"), kiloPrice: num("kiloPrice"), video: val("video"),
-images: r.urls, sizes: [{ amount, unit, label: `${amount} ${unit}`, price, stock: num("stock") }], flavors: [], minPrice: price,
-keywords: val("keywords"), badge: val("badge"), oldPrice: num("oldPrice"), offer: on("offer"), loc: null,
-status: val("status"), featured: on("featured"), code: makeCode("PRD"), createdAt: serverTimestamp(), updatedAt: serverTimestamp()
-});
-seen.add(bkNorm(name)); saved++; r.el.remove(); bkRows = bkRows.filter(x => x !== r);
-} catch (err) { failed.push(`${name} (${err.message})`); }
-}
-if (saved) await bumpCatalog();
-$("bk-info").textContent = `تم حفظ ${saved} منتج${failed.length ? " • لم يُحفظ: " + failed.join("، ") : ""}`;
-showToast(`تم حفظ ${saved} منتج`, !saved);
-} catch (err) { showToast("تعذر الحفظ: " + err.message, true); }
-bkBusy = false; $("bk-save").disabled = $("bk-file").disabled = false; bkCount();
-});
+/* ===== استيراد المنتجات (الإضافة الجماعية + رفع الصور بالروابط) ===== */
+let imItems = [], imJob = [], imStop = null, imBusy = false, imFilter = "all", imShown = 30, imDupes = 0;
+const IM_LABEL = { new: "جديد", exists: "موجود بالمتجر", queued: "بانتظار البوت", processing: "جارٍ رفع الصور", done: "تم ✓", rejected: "مرفوض" };
+const imCatName = id => cats.find(c => c.id === id)?.name || "";
+const imProblem = x => x.status === "new" && (!x.categoryId || !(x.price > 0));
+const imHasImg = x => x.links.length > 0 || x.files.length > 0;
+const IM_FILTERS = {
+  all: ["في الملف", () => true],
+  withImg: ["جديد بصور", x => x.status === "new" && imHasImg(x)],
+  noImg: ["جديد بدون صور", x => x.status === "new" && !imHasImg(x)],
+  exists: ["موجود بالمتجر", x => x.status === "exists"],
+  problem: ["ناقص قسم أو سعر", imProblem],
+  rejected: ["مرفوض", x => x.status === "rejected"]
+};
+const imPending = async () => new Set((await getDocs(query(collection(db, "imageQueue"), where("status", "in", ["queued", "processing"])))).docs.map(d => bkKey(d.data().name, d.data().country)));
+const imExisting = async () => new Map((await getDocs(collection(db, "products"))).docs.map(d => [bkKey(d.data().name, d.data().country), d.id]));
 
-/* ===== رفع الصور بالروابط ===== */
-let biItems = [], biDocs = [], biStop = null;
-const biLabel = { new: "جاهز", queued: "بالانتظار", processing: "جارٍ الرفع", done: "تم", rejected: "مرفوض" };
-function biRender(list) {
-  $("bi-list").replaceChildren(...list.map(x => {
-    const el = createElement("div", "", "card"), st = x.status || "new";
-    el.append(createElement("b", x.country ? `${x.name} (${x.country})` : x.name), createElement("div", `${biLabel[st]} • ${x.links.length} صورة${x.reason ? " — " + x.reason : ""}`, "hint"));
-    const row = createElement("div", "", ""); row.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-top:8px";
-    x.links.forEach(u => { const i = new Image(); i.referrerPolicy = "no-referrer"; i.loading = "lazy"; i.src = u; i.style.cssText = "width:64px;height:64px;object-fit:cover;border-radius:8px"; row.append(i); });
-    el.append(row); return el;
+// هل يدخل هذا المنتج في زر البدء؟
+const imWanted = x => x.status === "rejected" ? false : x.status === "new" ? !imProblem(x) : x.status === "exists" && $("im-addimg").checked && imHasImg(x);
+
+function imPaint() {
+  const count = k => imItems.filter(IM_FILTERS[k][1]).length;
+  $("im-stats").replaceChildren(...Object.keys(IM_FILTERS).map(k => {
+    const b = createButton("", () => { imFilter = k; imShown = 30; imPaint(); }, imFilter === k ? "on" : "");
+    b.append(createElement("b", String(count(k))), createElement("span", IM_FILTERS[k][0]));
+    return b;
   }));
+  const by = new Map();
+  imItems.forEach(x => { const n = imCatName(x.categoryId) || "بدون قسم"; by.set(n, (by.get(n) || 0) + 1); });
+  $("im-chips").replaceChildren(...[...by].map(([n, c]) => createElement("span", `${n}: ${c}`, "badge")), ...(imDupes ? [createElement("span", `مكرر داخل الملف (اندمج): ${imDupes}`, "badge featured")] : []));
+  const n = imItems.filter(imWanted).length;
+  $("im-start").textContent = imBusy ? "جارٍ الإضافة..." : n ? `🚀 إضافة الكل (${n} منتج)` : "لا يوجد شيء للإضافة";
+  $("im-start").disabled = imBusy || !n;
+  imPaintList();
 }
-function biWatch(job) {
-  biStop?.();
-  biStop = onSnapshot(query(collection(db, "imageQueue"), where("job", "==", job)), s => {
-    biDocs = s.docs.map(d => ({ ref: d.ref, ...d.data() })).sort((a, b) => a.row - b.row);
-    const n = k => biDocs.filter(x => x.status === k).length;
-    $("bi-done").textContent = n("done"); $("bi-bad").textContent = n("rejected"); $("bi-wait").textContent = n("queued") + n("processing");
-    $("bi-retry").hidden = !n("rejected");
-    biRender(biDocs);
-  }, e => { $("bi-info").textContent = "تعذرت المتابعة: " + e.message; });
+
+function imPaintList() {
+  const q = bkNorm($("im-q").value);
+  const list = imItems.filter(IM_FILTERS[imFilter][1]).filter(x => !q || bkNorm(x.name + " " + x.country).includes(q));
+  $("im-list").replaceChildren(...list.slice(0, imShown).map(imCard));
+  $("im-more").hidden = list.length <= imShown;
 }
-$("bi-file").addEventListener("change", async e => {
-  const file = e.target.files[0]; if (!file) return;
+
+function imCard(x) {
+  const el = createElement("div", "", "card im-item");
+  const img = new Image(); img.className = "im-thumb"; img.loading = "lazy"; img.referrerPolicy = "no-referrer"; img.alt = "";
+  img.src = x.files[0] ? URL.createObjectURL(x.files[0]) : x.links[0] || NO_IMG;
+  const info = createElement("div", "", "info"), meta = createElement("div", "", "meta");
+  const cls = x.status === "rejected" || imProblem(x) ? "badge hidden" : x.status === "done" ? "badge available" : "badge";
+  meta.append(createElement("span", IM_LABEL[x.status], cls), createElement("span", [x.country, imCatName(x.categoryId) || "بدون قسم", `${x.price || 0} ر.س`].filter(Boolean).join(" • ")));
+  info.append(createElement("b", x.name), meta);
+  if (x.reason) info.append(createElement("div", x.reason, "hint"));
+  el.append(img, info);
+  if (imBusy || !["new", "exists", "rejected"].includes(x.status)) return el;
+
+  const acts = createElement("div", "", "acts"), edit = createElement("div", "", "im-edit");
+  edit.hidden = true;
+  acts.append(createButton("تعديل", () => { edit.hidden = !edit.hidden; if (!edit.firstChild) imEditor(edit, x); }, "secondary"));
+  if (x.status === "rejected") acts.append(createButton("أضفه بدون صورة", () => imAddWithoutImage(x)));
+  acts.append(createButton("إزالة", () => {
+    if (x.ref) deleteDoc(x.ref).catch(e => showToast("تعذر الحذف: " + e.message, true));
+    imItems = imItems.filter(y => y !== x); imPaint();
+  }, "danger"));
+  el.append(acts, edit);
+  return el;
+}
+
+function imEditor(box, x) {
+  const field = (label, node) => { const l = createElement("label", label); l.append(node); box.append(l); return node; };
+  const input = (label, key, type = "text") => {
+    const i = document.createElement("input"); i.type = type; i.value = x[key] ?? "";
+    i.addEventListener("change", () => { x[key] = type === "number" ? Number(i.value) || 0 : i.value.trim(); imPaint(); });
+    return field(label, i);
+  };
+  if (x.status === "new") {
+    input("الاسم", "name"); input("بلد المنشأ", "country"); input("السعر (ر.س)", "price", "number");
+    const sel = field("القسم", document.createElement("select"));
+    populateCatSelect(sel, false); sel.value = x.categoryId;
+    sel.addEventListener("change", () => { x.categoryId = sel.value; imPaint(); });
+    const t = field("الوصف", document.createElement("textarea")); t.value = x.description;
+    t.addEventListener("change", () => x.description = t.value);
+  }
+  const f = document.createElement("input"); f.type = "file"; f.accept = "image/*"; f.multiple = true;
+  f.addEventListener("change", () => { x.files = [...f.files]; x.urls = null; imPaint(); });
+  field("صور من جهازك (تأخذ مكان روابط الملف)", f);
+}
+
+$("im-file").addEventListener("change", async e => {
+  const file = e.target.files[0]; if (!file || imBusy) return;
+  $("im-info").textContent = "جارٍ تحليل الملف...";
   try {
-    const rows = bkCSV(await bkRead(file)); await loadCategories();
-    const map = new Map();
+    const rows = bkCSV(await bkRead(file));
+    await loadCategories();
+    const existing = await imExisting(), pending = await imPending(), map = new Map();
+    imDupes = 0;
     for (const x of rows) {
       const name = x["اسم المنتج"]; if (!name) continue;
-      const links = Object.keys(x).filter(k => /رابط.*صور|صور.*رابط|image|url/i.test(k)).flatMap(k => x[k].split(/[\s|؛]+|,(?=https?:)/)).filter(u => /^https?:\/\//i.test(u));
-      const col = re => (x[Object.keys(x).find(k => re.test(k))] || "").trim();
       let country = x["بلد المنشأ"] || ""; if (/^(يُحدد|يحدد|يُحتاج|يحتاج)/.test(country)) country = "";
-      const uid = col(/معرف|المعرّف|^id$/i);
-      const key = uid || bkNorm(name) + "|" + bkNorm(country);
-      if (map.has(key)) { const m = map.get(key); m.links = [...new Set([...m.links, ...links])]; continue; }
-      const categoryId = bkCat(x["القسم الرئيسي"], x["الفرع"]);
-      map.set(key, { uid, country, usage: x["طريقة الاستخدام"] || "", keywords: x["كلمات البحث (SEO)"] || x["كلمات البحث"] || "", name, links: [...new Set(links)], categoryId, categoryName: cats.find(c => c.id === categoryId)?.name || "", price: parseFloat(x["السعر (ريال)"]) || 10, description: [x["الوصف"] || x["الوصف التسويقي"], x["المميزات"] && "المميزات:\n" + x["المميزات"], x["الاستخدامات"] && "الاستخدامات:\n" + x["الاستخدامات"]].filter(Boolean).join("\n\n") });
+      const links = Object.keys(x).filter(k => /رابط.*صور|صور.*رابط|image|url/i.test(k)).flatMap(k => x[k].split(/[\s|؛]+|,(?=https?:)/)).filter(u => /^https?:\/\//i.test(u));
+      const key = bkKey(name, country);
+      if (map.has(key)) { imDupes++; const m = map.get(key); m.links = [...new Set([...m.links, ...links])]; continue; }
+      map.set(key, {
+        name, country, links: [...new Set(links)], files: [], urls: null, reason: "",
+        status: pending.has(key) ? "queued" : existing.has(key) ? "exists" : "new",
+        categoryId: bkCat(x["القسم الرئيسي"], x["الفرع"]),
+        price: parseFloat(x["السعر (ريال)"]) || 0,
+        usage: x["طريقة الاستخدام"] || "",
+        keywords: x["كلمات البحث (SEO)"] || x["كلمات البحث"] || "",
+        description: [x["الوصف"] || x["الوصف التسويقي"], x["المميزات"] && "المميزات:\n" + x["المميزات"], x["الاستخدامات"] && "الاستخدامات:\n" + x["الاستخدامات"]].filter(Boolean).join("\n\n")
+      });
     }
-    biStop?.(); biItems = [...map.values()].filter(x => x.links.length);
-    biRender(biItems);
-    $("bi-done").textContent = $("bi-bad").textContent = $("bi-wait").textContent = 0;
-    $("bi-retry").hidden = true; $("bi-start").hidden = !biItems.length;
-    $("bi-info").textContent = `${biItems.length} منتج جاهز • بدون روابط: ${map.size - biItems.length}`;
-  } catch (err) { $("bi-info").textContent = "تعذر قراءة الملف: " + err.message; }
+    imStop?.(); imStop = null; imJob = [];
+    imItems = [...map.values()]; imFilter = "all"; imShown = 30;
+    populateCatSelect($("im-cat"), false);
+    $("im-panel").hidden = $("im-q").hidden = false; $("im-prog").hidden = true;
+    $("im-info").textContent = `${file.name} • ${imItems.length} منتج`;
+    imPaint();
+    if (localStorage.getItem("imJob")) imWatch(localStorage.getItem("imJob"));
+  } catch (err) { $("im-info").textContent = "تعذر قراءة الملف: " + err.message; }
   e.target.value = "";
 });
-$("bi-start").addEventListener("click", async () => {
-  $("bi-start").disabled = true;
-  const job = "j" + Date.now(), replace = $("bi-replace").checked, productStatus = $("p-status").options[0].value;
-  try {
-    localStorage.setItem("biJob", job); biWatch(job);
-    for (let i = 0; i < biItems.length; i += 100) {
-      await Promise.all(biItems.slice(i, i + 100).map((x, n) => addDoc(collection(db, "imageQueue"), { ...x, job, replace, productStatus, row: i + n, status: "queued" })));
-    }
-    $("bi-start").hidden = true; $("bi-info").textContent = "السيرفر يشتغل عليها، تقدر تقفل الصفحة";
-  } catch (err) { showToast("تعذر بدء الرفع: " + err.message, true); }
-  $("bi-start").disabled = false;
+
+$("im-cat").addEventListener("change", e => {
+  imItems.forEach(x => { if (!x.categoryId || x.fallbackCat) { x.categoryId = e.target.value; x.fallbackCat = true; } });
+  imPaint();
 });
-$("bi-retry").addEventListener("click", () => biDocs.filter(x => x.status === "rejected").forEach(x => updateDoc(x.ref, { status: "queued", reason: "" })));
+$("im-addimg").addEventListener("change", imPaint);
+$("im-q").addEventListener("input", () => { imShown = 30; imPaintList(); });
+$("im-more").addEventListener("click", () => { imShown += 30; imPaintList(); });
+
+// حفظ مباشر من اللوحة: منتج بدون صور أو بصور من الجهاز
+async function imSave(x, productId) {
+  if (x.files.length && !x.urls) {
+    const urls = [];
+    for (const file of x.files) { const u = await uploadImageToServer(file); if (!u) throw new Error("فشل رفع الصورة"); urls.push(u); }
+    x.urls = urls;
+  }
+  const images = x.urls || [];
+  if (productId) {
+    await updateDoc(doc(db, "products", productId), { images: arrayUnion(...images), updatedAt: serverTimestamp() });
+  } else {
+    await addDoc(collection(db, "products"), {
+      name: x.name, categoryId: x.categoryId, categoryName: imCatName(x.categoryId), brandId: "", brandName: "",
+      description: x.description, usage: x.usage, country: x.country, keywords: x.keywords, images,
+      sizes: [{ amount: 1, unit: "حبة", label: "1 حبة", price: x.price, stock: 10 }], flavors: [], minPrice: x.price,
+      status: $("im-status").value, code: makeCode("PRD"), createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+    });
+  }
+}
+
+async function imAddWithoutImage(x) {
+  try {
+    const existing = await imExisting();
+    if (!existing.has(bkKey(x.name, x.country))) {
+      if (!(x.categoryId && x.price > 0)) throw new Error("حدد القسم والسعر من «تعديل»");
+      await imSave({ ...x, files: [], urls: null }); await bumpCatalog();
+    }
+    if (x.ref) await deleteDoc(x.ref);
+    x.ref = null; x.status = "done"; x.reason = ""; imPaint();
+  } catch (e) { showToast("تعذر الحفظ: " + e.message, true); }
+}
+
+function imProgress() {
+  const all = imJob.length, done = imJob.filter(x => x.status === "done").length, bad = imJob.filter(x => x.status === "rejected").length;
+  $("im-prog").hidden = !all;
+  $("im-bar").max = all || 1; $("im-bar").value = done + bad;
+  $("im-ptext").textContent = `رفع صور الروابط: تم ${done} • مرفوض ${bad} • باقي ${all - done - bad}`;
+  $("im-retry").hidden = !bad;
+}
+
+function imWatch(job) {
+  imStop?.();
+  imStop = onSnapshot(query(collection(db, "imageQueue"), where("job", "==", job)), s => {
+    imJob = s.docs.map(d => ({ ...d.data(), ref: d.ref })).sort((a, b) => a.row - b.row);
+    const byKey = new Map(imItems.map(x => [bkKey(x.name, x.country), x]));
+    for (const q of imJob) {
+      let x = byKey.get(bkKey(q.name, q.country));
+      if (!x && !$("im-panel").hidden) continue;
+      if (!x) { x = { ...q, links: q.links || [], files: [], urls: null }; imItems.push(x); byKey.set(bkKey(q.name, q.country), x); }
+      Object.assign(x, { status: q.status, reason: q.reason || "", ref: q.ref });
+    }
+    $("im-q").hidden = false;
+    imProgress();
+    if (imBusy) return;
+    if ($("im-panel").hidden) imPaintList(); else imPaint();
+  }, e => { $("im-info").textContent = "تعذرت المتابعة: " + e.message; });
+}
+
+$("im-start").addEventListener("click", async () => {
+  if (imBusy) return;
+  const todo = imItems.filter(imWanted);
+  imBusy = true; $("im-start").disabled = $("im-file").disabled = true; imPaint();
+  let saved = 0, queued = 0, failed = 0;
+  try {
+    const existing = await imExisting();
+    const pending = await imPending();
+    const job = "j" + Date.now();
+    imWatch(job);
+    let row = 0;
+    for (const x of todo) {
+      const key = bkKey(x.name, x.country), productId = existing.get(key) || "";
+      $("im-start").textContent = `جارٍ الإضافة ${saved + queued + failed + 1} من ${todo.length}`;
+      try {
+        if (pending.has(key)) { x.status = "queued"; continue; }
+        if (productId && !(imHasImg(x) && $("im-addimg").checked)) { x.status = "exists"; continue; }
+        if (!x.files.length && x.links.length) {
+          await addDoc(collection(db, "imageQueue"), {
+            name: x.name, country: x.country, links: x.links, categoryId: x.categoryId, categoryName: imCatName(x.categoryId), price: x.price,
+            description: x.description, usage: x.usage, keywords: x.keywords,
+            known: true, productId, job, replace: false, productStatus: $("im-status").value, row: row++, status: "queued"
+          });
+          x.status = "queued"; queued++; localStorage.setItem("imJob", job);
+        } else {
+          await imSave(x, productId);
+          x.status = "done"; saved++;
+        }
+        x.reason = "";
+      } catch (e) { failed++; x.reason = e.message; }
+    }
+    if (saved) await bumpCatalog();
+    showToast(`حُفظ ${saved} • أُرسل للبوت ${queued}${failed ? " • تعذر " + failed : ""}`, failed > 0);
+  } catch (err) { showToast("تعذر البدء: " + err.message, true); }
+  imBusy = false; $("im-file").disabled = false; imPaint();
+});
+
+$("im-retry").addEventListener("click", () => imJob.filter(x => x.status === "rejected").forEach(x => updateDoc(x.ref, { status: "queued", reason: "" }).catch(e => showToast(e.message, true))));
 
 /* ===== التعديل الجماعي ===== */
 let beRows = [], beBusy = false;
