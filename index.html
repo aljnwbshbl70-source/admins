@@ -243,6 +243,7 @@ button.danger:hover { background: var(--bad); color: #fff; }
       <button data-v="dash" class="on">📊 الرئيسية والتحليلات</button>
       <button data-v="prods">🛍️ إدارة المنتجات</button>
 <button data-v="bulk">📦 الإضافة الجماعية</button>
+<button data-v="bedit">✏️ التعديل الجماعي</button>
       <button data-v="orders">📦 الطلبات والمبيعات</button>
       <button data-v="cats">📁 الأقسام والتصنيفات</button>
       <button data-v="brands">♕ الماركات</button>
@@ -463,6 +464,15 @@ button.danger:hover { background: var(--bad); color: #fff; }
 </div>
 <div id="bk-list"></div>
 <button type="button" class="main" id="bk-save" hidden style="width:100%;margin-top:14px"></button>
+</section>
+
+<section class="view" id="v-bedit" hidden>
+<h1>التعديل الجماعي</h1>
+<p class="sub">ارفع ملف ZIP أو CSV، والمنتجات الموجودة بنفس الاسم تظهر لتعديلها</p>
+<div class="card"><label for="be-file">ملف التعديل</label><input id="be-file" type="file" accept=".zip,.csv">
+<p class="hint" id="be-info" aria-live="polite">لا يُضاف أي منتج جديد، والخانة الفارغة في الملف لا تمسح شيئاً</p></div>
+<div id="be-list"></div>
+<button type="button" class="main" id="be-save" hidden style="width:100%;margin-top:14px"></button>
 </section>
 
 <section class="view" id="v-orders" hidden>
@@ -819,6 +829,16 @@ else v += c;
 const head = (rows.shift() || []).map(x => x.trim());
 return rows.map(r => Object.fromEntries(head.map((h, i) => [h, (r[i] || "").trim()])));
 }
+async function bkRead(file) {
+let text;
+if (/\.zip$/i.test(file.name)) {
+const { default: JSZip } = await import("https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm");
+const csv = Object.values((await JSZip.loadAsync(file)).files).find(x => !x.dir && /\.csv$/i.test(x.name) && !x.name.startsWith("__MACOSX"));
+if (!csv) throw new Error("ما فيه ملف CSV داخل الـ ZIP");
+text = await csv.async("string");
+} else text = await file.text();
+return text;
+}
 function bkCat(main, sub) {
 const find = (n, p) => cats.find(c => bkNorm(c.name) === bkNorm(n) && (!p || c.parentId === p.id));
 const m = find(main);
@@ -854,13 +874,7 @@ $("bk-file").addEventListener("change", async e => {
 const file = e.target.files[0]; if (!file || bkBusy) return;
 $("bk-list").replaceChildren(); bkRows = []; bkCount(); $("bk-info").textContent = "جارٍ قراءة الملف...";
 try {
-let text;
-if (/\.zip$/i.test(file.name)) {
-const { default: JSZip } = await import("https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm");
-const csv = Object.values((await JSZip.loadAsync(file)).files).find(x => !x.dir && /\.csv$/i.test(x.name) && !x.name.startsWith("__MACOSX"));
-if (!csv) throw new Error("ما فيه ملف CSV داخل الـ ZIP");
-text = await csv.async("string");
-} else text = await file.text();
+const text = await bkRead(file);
 await loadCategories(); await fetchBrands();
 populateCatSelect($("bk-allcat"), false);
 const seen = await bkNames(), skipped = [];
@@ -914,6 +928,114 @@ $("bk-info").textContent = `تم حفظ ${saved} منتج${failed.length ? " •
 showToast(`تم حفظ ${saved} منتج`, !saved);
 } catch (err) { showToast("تعذر الحفظ: " + err.message, true); }
 bkBusy = false; $("bk-save").disabled = $("bk-file").disabled = false; bkCount();
+});
+
+/* ===== التعديل الجماعي ===== */
+let beRows = [], beBusy = false;
+function beCount() { $("be-save").hidden = !beRows.length; $("be-save").textContent = `حفظ التعديلات (${beRows.length} منتج)`; }
+function beRow(p, x) {
+const el = createElement("div", "", "card");
+const f = (k, label, type = "text") => `<div><label>${label}<input data-k="${k}" type="${type}" step="any"></label></div>`;
+el.innerHTML = `<div class="grid3">${f("name", "اسم المنتج")}<div><label>القسم<select data-k="categoryId"></select></label></div></div><div class="grid3" data-sizes></div>
+<label>إضافة صور<input data-img type="file" accept="image/*" multiple></label><div data-prev style="display:flex;gap:8px;flex-wrap:wrap"></div>
+<details><summary>باقي الحقول</summary><div class="grid3"><div><label>الماركة<select data-k="brandId"></select></label></div>${f("country", "بلد المنشأ")}<div><label>الحالة<select data-k="status"></select></label></div>
+${f("description", "الوصف")}${f("usage", "طريقة الاستخدام")}${f("video", "رابط الفيديو", "url")}${f("keywords", "كلمات البحث")}${f("badge", "الشارة")}${f("oldPrice", "السعر قبل الخصم", "number")}</div>
+<label class="check"><input data-k="offer" type="checkbox"> ضمن العروض</label><label class="check"><input data-k="featured" type="checkbox"> منتج مميز</label></details>`;
+const g = k => el.querySelector(`[data-k="${k}"]`);
+populateCatSelect(g("categoryId"), false);
+g("brandId").append(new Option("بدون ماركة", ""), ...brands.map(b => new Option(b.name, b.id)));
+[...$("p-status").options].forEach(o => g("status").append(new Option(o.text, o.value)));
+const r = { p, el, g, files: [], urls: null, edits: [], prices: [] };
+el.querySelectorAll("[data-k]").forEach(i => {
+const k = i.dataset.k, check = i.type === "checkbox";
+if (check) i.checked = !!p[k]; else i.value = p[k] || (k === "status" ? "available" : "");
+const get = () => check ? i.checked : i.value.trim(), old = get();
+const mark = () => { i.style.outline = get() !== old ? "2px solid #e0a100" : ""; };
+i.addEventListener("input", mark);
+r.edits.push({ k, get, old, set: v => { i.value = v; mark(); } });
+});
+const put = (k, v) => { if (v) r.edits.find(e => e.k === k).set(v); };
+const country = x["بلد المنشأ"] || "";
+put("country", country.startsWith("يُحدد") ? "" : country);
+put("description", x["الوصف"]);
+put("categoryId", bkCat(x["القسم الرئيسي"], x["الفرع"]));
+(p.sizes || []).forEach((z, n) => {
+const d = createElement("div"), l = createElement("label", `السعر — ${z.label || ""}`), i = document.createElement("input");
+i.type = "number"; i.step = "any"; i.value = z.price;
+const mark = () => { i.style.outline = Number(i.value) !== Number(z.price) ? "2px solid #e0a100" : ""; };
+i.addEventListener("input", mark);
+if (n === 0 && p.sizes.length === 1 && Number(x["السعر (ريال)"]) > 0) i.value = x["السعر (ريال)"];
+mark(); l.append(i); d.append(l); el.querySelector("[data-sizes]").append(d); r.prices.push(i);
+});
+el.querySelector("[data-img]").addEventListener("change", e => {
+r.files = [...e.target.files]; r.urls = null;
+el.querySelector("[data-prev]").replaceChildren(...r.files.map(file => { const i = new Image(); i.src = URL.createObjectURL(file); i.style.cssText = "width:72px;height:72px;object-fit:cover;border-radius:8px"; return i; }));
+});
+el.append(createButton("إزالة من القائمة", () => { beRows = beRows.filter(y => y !== r); el.remove(); beCount(); }, "danger"));
+beRows.push(r); $("be-list").append(el);
+}
+const beAll = async () => (await getDocs(collection(db, "products"))).docs.map(d => ({ id: d.id, ...d.data() }));
+$("be-file").addEventListener("change", async e => {
+const file = e.target.files[0]; if (!file || beBusy) return;
+$("be-list").replaceChildren(); beRows = []; beCount(); $("be-info").textContent = "جارٍ قراءة الملف...";
+try {
+const rows = bkCSV(await bkRead(file));
+await loadCategories(); await fetchBrands();
+const all = await beAll(), done = new Set(), missing = [];
+for (const x of rows) {
+const n = bkNorm(x["اسم المنتج"]); if (!n || done.has(n)) continue;
+done.add(n);
+const found = all.filter(p => bkNorm(p.name) === n);
+if (!found.length) missing.push(x["اسم المنتج"]);
+found.forEach(p => beRow(p, x));
+}
+beCount();
+$("be-info").textContent = `موجود: ${beRows.length} • غير موجود (تم تخطيه): ${missing.length}${missing.length ? " — " + missing.join("، ") : ""}`;
+} catch (err) { $("be-info").textContent = "تعذر قراءة الملف: " + err.message; }
+e.target.value = "";
+});
+$("be-save").addEventListener("click", async () => {
+if (beBusy) return;
+beBusy = true; $("be-save").disabled = $("be-file").disabled = true;
+let saved = 0; const failed = [];
+try {
+const all = await beAll();
+for (const r of [...beRows]) {
+const name = r.g("name").value.trim();
+try {
+const p = all.find(y => y.id === r.p.id);
+if (!p) throw new Error("المنتج انحذف");
+const data = {};
+for (const c of r.edits) if (c.get() !== c.old) data[c.k] = c.k === "oldPrice" ? Number(c.get()) || 0 : c.get();
+if ("name" in data && (!name || all.some(y => y.id !== p.id && bkNorm(y.name) === bkNorm(name)))) throw new Error("الاسم فارغ أو مستخدم");
+if ("categoryId" in data) { if (!data.categoryId) throw new Error("اختر القسم"); data.categoryName = cats.find(c => c.id === data.categoryId)?.name || ""; }
+if ("brandId" in data) data.brandName = data.brandId ? r.g("brandId").selectedOptions[0].textContent : "";
+if (r.prices.some((i, n) => Number(i.value) !== Number(r.p.sizes[n].price))) {
+if (r.prices.some(i => !(Number(i.value) > 0))) throw new Error("السعر غير صحيح");
+if ((p.sizes || []).length !== r.prices.length) throw new Error("الأحجام تغيرت، أعد رفع الملف");
+data.sizes = p.sizes.map((z, n) => Number(r.prices[n].value) !== Number(r.p.sizes[n].price) ? { ...z, price: Number(r.prices[n].value) } : z);
+data.minPrice = Math.min(...data.sizes.map(z => z.price));
+}
+if (r.files.length) {
+if (!r.urls) {
+const urls = [];
+for (const file of r.files) { const u = await uploadImageToServer(file); if (!u) throw new Error("فشل رفع الصورة"); urls.push(u); }
+r.urls = urls;
+}
+data.images = [...r.urls, ...(p.images || [])];
+}
+if (Object.keys(data).length) {
+await updateDoc(doc(db, "products", p.id), { ...data, updatedAt: serverTimestamp() });
+Object.assign(p, data); saved++;
+}
+r.el.remove(); beRows = beRows.filter(y => y !== r);
+} catch (err) { failed.push(`${name} (${err.message})`); }
+}
+if (saved) await bumpCatalog();
+$("be-info").textContent = `تم تعديل ${saved} منتج${failed.length ? " • لم يُحفظ: " + failed.join("، ") : ""}`;
+showToast(`تم تعديل ${saved} منتج`, !!failed.length);
+} catch (err) { showToast("تعذر الحفظ: " + err.message, true); }
+beBusy = false; $("be-save").disabled = $("be-file").disabled = false; beCount();
 });
 
 /* ===== استيراد البوكس: معاينة أولاً، ثم حفظ كمخفي ===== */
