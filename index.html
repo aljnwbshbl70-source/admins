@@ -883,7 +883,7 @@ const name = x["اسم المنتج"]; if (!name) continue;
 if (seen.has(bkNorm(name))) { skipped.push(name); continue; }
 seen.add(bkNorm(name));
 const country = x["بلد المنشأ"] || "";
-const r = { files: [], data: { name, categoryId: bkCat(x["القسم الرئيسي"], x["الفرع"]), price: x["السعر (ريال)"] || "", amount: 1, unit: "حبة", stock: 10, brandId: "", country: country.startsWith("يُحدد") ? "" : country, description: x["الوصف"] || "", status: "available" } };
+const r = { files: [], data: { name, categoryId: bkCat(x["القسم الرئيسي"], x["الفرع"]), price: x["السعر (ريال)"] || "", amount: 1, unit: "حبة", stock: 10, brandId: "", country: country.startsWith("يُحدد") ? "" : country, description: x["الوصف"] || "", usage: x["طريقة الاستخدام"] || "", keywords: (x["كلمات البحث (SEO)"] || x["كلمات البحث"] || ""), status: "available" } };
 if (x["الحجم"]) { const n = parseFloat(x["الحجم"]), u = UNITS.find(u => x["الحجم"].includes(u)); if (n > 0 && u) Object.assign(r.data, { amount: n, unit: u }); }
 bkRows.push(r); bkRow(r);
 }
@@ -958,6 +958,8 @@ const put = (k, v) => { if (v) r.edits.find(e => e.k === k).set(v); };
 const country = x["بلد المنشأ"] || "";
 put("country", country.startsWith("يُحدد") ? "" : country);
 put("description", x["الوصف"]);
+put("usage", x["طريقة الاستخدام"]);
+put("keywords", (x["كلمات البحث (SEO)"] || x["كلمات البحث"] || ""));
 put("categoryId", bkCat(x["القسم الرئيسي"], x["الفرع"]));
 (p.sizes || []).forEach((z, n) => {
 const d = createElement("div"), l = createElement("label", `السعر — ${z.label || ""}`), i = document.createElement("input");
