@@ -242,6 +242,7 @@ button.danger:hover { background: var(--bad); color: #fff; }
     <nav id="nav">
       <button data-v="dash" class="on">📊 الرئيسية والتحليلات</button>
       <button data-v="prods">🛍️ إدارة المنتجات</button>
+<button data-v="bulk">📦 الإضافة الجماعية</button>
       <button data-v="orders">📦 الطلبات والمبيعات</button>
       <button data-v="cats">📁 الأقسام والتصنيفات</button>
       <button data-v="brands">♕ الماركات</button>
@@ -452,7 +453,19 @@ button.danger:hover { background: var(--bad); color: #fff; }
       </div>
     </section>
 
-    <section class="view" id="v-orders" hidden>
+    <section class="view" id="v-bulk" hidden>
+<h1>الإضافة الجماعية</h1>
+<p class="sub">ارفع ملف ZIP (أو CSV)، راجع المنتجات، أضف الصور، ثم احفظ الكل</p>
+<div class="card">
+<label for="bk-file">ملف الكتالوج</label><input id="bk-file" type="file" accept=".zip,.csv">
+<p class="hint" id="bk-info" aria-live="polite">المنتجات الموجودة بنفس الاسم لا تُضاف</p>
+<label for="bk-allcat">قسم للمنتجات التي لم يتحدد قسمها</label><select id="bk-allcat"></select>
+</div>
+<div id="bk-list"></div>
+<button type="button" class="main" id="bk-save" hidden style="width:100%;margin-top:14px"></button>
+</section>
+
+<section class="view" id="v-orders" hidden>
       <h1>الطلبات والمبيعات</h1>
       <p class="sub">متابعة الطلبات وتحديث حالتها</p>
       <div class="otabs" id="otabs"></div>
@@ -760,6 +773,7 @@ function go(viewName) {
   $("side").classList.remove("open");
 
   if (viewName === "dash") loadDashboard();
+if (viewName === "bulk") populateCatSelect($("bk-allcat"), false);
   if (viewName === "cats") { populateParentCatSelect(); renderCatsList(); renderCatImg(); syncOpts(); }
   if (viewName === "prods") loadProducts(true);
   if (viewName === "orders") loadOrders(true);
@@ -786,6 +800,121 @@ document.querySelectorAll(".tiles button").forEach(b => b.addEventListener("clic
 $("menuBtn").addEventListener("click", () => $("side").classList.toggle("open"));
 
 $("qa-prod").addEventListener("click", () => { go("prods"); openForm(null); });
+
+/* ===== الإضافة الجماعية ===== */
+let bkRows = [], bkBusy = false;
+const bkNorm = t => String(t || "").replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/\s+/g, " ").trim().toLowerCase();
+const bkNames = async () => new Set((await getDocs(collection(db, "products"))).docs.map(d => bkNorm(d.data().name)));
+function bkCSV(t) {
+const rows = []; let row = [], v = "", q = false;
+t = t.replace(/^\uFEFF/, "") + "\n";
+for (let i = 0; i < t.length; i++) {
+const c = t[i];
+if (q) { if (c === '"') { if (t[i + 1] === '"') { v += c; i++; } else q = false; } else v += c; }
+else if (c === '"') q = true;
+else if (c === ",") { row.push(v); v = ""; }
+else if (c === "\n") { row.push(v.replace(/\r$/, "")); if (row.some(x => x.trim())) rows.push(row); row = []; v = ""; }
+else v += c;
+}
+const head = (rows.shift() || []).map(x => x.trim());
+return rows.map(r => Object.fromEntries(head.map((h, i) => [h, (r[i] || "").trim()])));
+}
+function bkCat(main, sub) {
+const find = (n, p) => cats.find(c => bkNorm(c.name) === bkNorm(n) && (!p || c.parentId === p.id));
+const m = find(main);
+return ((sub && m && find(sub, m)) || m)?.id || "";
+}
+function bkCount() {
+$("bk-save").hidden = !bkRows.length;
+$("bk-save").textContent = `حفظ الكل (${bkRows.length} منتج)`;
+}
+function bkRow(r) {
+const el = createElement("div", "", "card");
+const f = (k, label, type = "text") => `<div><label>${label}<input data-k="${k}" type="${type}" step="any"></label></div>`;
+el.innerHTML = `<div class="grid3">${f("name", "اسم المنتج")}<div><label>القسم<select data-k="categoryId"></select></label></div>${f("price", "السعر (ر.س)", "number")}</div>
+<label>صورة المنتج<input data-img type="file" accept="image/*" multiple></label><div data-prev style="display:flex;gap:8px;flex-wrap:wrap"></div>
+<details><summary>باقي الحقول</summary><div class="grid3">${f("amount", "الكمية", "number")}<div><label>الوحدة<select data-k="unit"></select></label></div>${f("stock", "المخزون", "number")}
+<div><label>الماركة<select data-k="brandId"></select></label></div>${f("country", "بلد المنشأ")}<div><label>الحالة<select data-k="status"></select></label></div>
+${f("description", "الوصف")}${f("usage", "طريقة الاستخدام")}${f("video", "رابط الفيديو", "url")}${f("keywords", "كلمات البحث")}${f("badge", "الشارة")}${f("oldPrice", "السعر قبل الخصم", "number")}${f("kiloPrice", "سعر الكيلو", "number")}</div>
+<label class="check"><input data-k="useScale" type="checkbox"> يستخدم الميزان</label><label class="check"><input data-k="offer" type="checkbox"> ضمن العروض</label><label class="check"><input data-k="featured" type="checkbox"> منتج مميز</label></details>`;
+const g = k => el.querySelector(`[data-k="${k}"]`);
+populateCatSelect(g("categoryId"), false);
+UNITS.forEach(u => g("unit").append(new Option(u, u)));
+g("brandId").append(new Option("بدون ماركة", ""), ...brands.map(b => new Option(b.name, b.id)));
+[...$("p-status").options].forEach(o => g("status").append(new Option(o.text, o.value)));
+for (const k in r.data) g(k).value = r.data[k];
+el.querySelector("[data-img]").addEventListener("change", e => {
+r.files = [...e.target.files]; r.urls = null;
+el.querySelector("[data-prev]").replaceChildren(...r.files.map(file => { const i = new Image(); i.src = URL.createObjectURL(file); i.style.cssText = "width:72px;height:72px;object-fit:cover;border-radius:8px"; return i; }));
+});
+el.append(createButton("إزالة من القائمة", () => { bkRows = bkRows.filter(x => x !== r); el.remove(); bkCount(); }, "danger"));
+r.el = el; r.g = g; $("bk-list").append(el);
+}
+$("bk-file").addEventListener("change", async e => {
+const file = e.target.files[0]; if (!file || bkBusy) return;
+$("bk-list").replaceChildren(); bkRows = []; bkCount(); $("bk-info").textContent = "جارٍ قراءة الملف...";
+try {
+let text;
+if (/\.zip$/i.test(file.name)) {
+const { default: JSZip } = await import("https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm");
+const csv = Object.values((await JSZip.loadAsync(file)).files).find(x => !x.dir && /\.csv$/i.test(x.name) && !x.name.startsWith("__MACOSX"));
+if (!csv) throw new Error("ما فيه ملف CSV داخل الـ ZIP");
+text = await csv.async("string");
+} else text = await file.text();
+await loadCategories(); await fetchBrands();
+populateCatSelect($("bk-allcat"), false);
+const seen = await bkNames(), skipped = [];
+for (const x of bkCSV(text)) {
+const name = x["اسم المنتج"]; if (!name) continue;
+if (seen.has(bkNorm(name))) { skipped.push(name); continue; }
+seen.add(bkNorm(name));
+const country = x["بلد المنشأ"] || "";
+const r = { files: [], data: { name, categoryId: bkCat(x["القسم الرئيسي"], x["الفرع"]), price: x["السعر (ريال)"] || "", amount: 1, unit: "حبة", stock: 10, brandId: "", country: country.startsWith("يُحدد") ? "" : country, description: x["الوصف"] || "", status: "available" } };
+if (x["الحجم"]) { const n = parseFloat(x["الحجم"]), u = UNITS.find(u => x["الحجم"].includes(u)); if (n > 0 && u) Object.assign(r.data, { amount: n, unit: u }); }
+bkRows.push(r); bkRow(r);
+}
+bkCount();
+$("bk-info").textContent = `جديد: ${bkRows.length} • موجود أو مكرر (تم تخطيه): ${skipped.length}${skipped.length ? " — " + skipped.join("، ") : ""}`;
+} catch (err) { $("bk-info").textContent = "تعذر قراءة الملف: " + err.message; }
+e.target.value = "";
+});
+$("bk-allcat").addEventListener("change", e => bkRows.forEach(r => { if (!r.g("categoryId").value) r.g("categoryId").value = e.target.value; }));
+$("bk-save").addEventListener("click", async () => {
+if (bkBusy) return;
+bkBusy = true; $("bk-save").disabled = $("bk-file").disabled = true;
+let saved = 0; const failed = [];
+try {
+const seen = await bkNames();
+for (const r of [...bkRows]) {
+const val = k => r.g(k).value.trim(), num = k => Number(val(k)) || 0, on = k => r.g(k).checked;
+const name = val("name"), price = num("price"), amount = num("amount"), categoryId = val("categoryId");
+const why = !name ? "بدون اسم" : seen.has(bkNorm(name)) ? "الاسم موجود" : !categoryId ? "اختر القسم" : !(price > 0 && amount > 0) ? "السعر أو الكمية ناقصة" : "";
+if (why) { failed.push(`${name} (${why})`); continue; }
+$("bk-save").textContent = `جارٍ حفظ: ${name}`;
+try {
+if (!r.urls) {
+const urls = [];
+for (const file of r.files) { const u = await uploadImageToServer(file); if (!u) throw new Error("فشل رفع الصورة"); urls.push(u); }
+r.urls = urls;
+}
+const unit = val("unit"), brandId = val("brandId");
+await addDoc(collection(db, "products"), {
+name, categoryId, categoryName: cats.find(c => c.id === categoryId)?.name || "",
+brandId, brandName: brandId ? r.g("brandId").selectedOptions[0].textContent : "",
+description: val("description"), usage: val("usage"), country: val("country"), useScale: on("useScale"), kiloPrice: num("kiloPrice"), video: val("video"),
+images: r.urls, sizes: [{ amount, unit, label: `${amount} ${unit}`, price, stock: num("stock") }], flavors: [], minPrice: price,
+keywords: val("keywords"), badge: val("badge"), oldPrice: num("oldPrice"), offer: on("offer"), loc: null,
+status: val("status"), featured: on("featured"), code: makeCode("PRD"), createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+});
+seen.add(bkNorm(name)); saved++; r.el.remove(); bkRows = bkRows.filter(x => x !== r);
+} catch (err) { failed.push(`${name} (${err.message})`); }
+}
+if (saved) await bumpCatalog();
+$("bk-info").textContent = `تم حفظ ${saved} منتج${failed.length ? " • لم يُحفظ: " + failed.join("، ") : ""}`;
+showToast(`تم حفظ ${saved} منتج`, !saved);
+} catch (err) { showToast("تعذر الحفظ: " + err.message, true); }
+bkBusy = false; $("bk-save").disabled = $("bk-file").disabled = false; bkCount();
+});
 
 /* ===== استيراد البوكس: معاينة أولاً، ثم حفظ كمخفي ===== */
 let boxPlan = null;
