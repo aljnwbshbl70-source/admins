@@ -243,6 +243,7 @@ button.danger:hover { background: var(--bad); color: #fff; }
       <button data-v="dash" class="on">📊 الرئيسية والتحليلات</button>
       <button data-v="prods">🛍️ إدارة المنتجات</button>
 <button data-v="bulk">📦 الإضافة الجماعية</button>
+<button data-v="bimg">🔗 رفع الصور بالروابط</button>
 <button data-v="bedit">✏️ التعديل الجماعي</button>
       <button data-v="orders">📦 الطلبات والمبيعات</button>
       <button data-v="cats">📁 الأقسام والتصنيفات</button>
@@ -464,6 +465,19 @@ button.danger:hover { background: var(--bad); color: #fff; }
 </div>
 <div id="bk-list"></div>
 <button type="button" class="main" id="bk-save" hidden style="width:100%;margin-top:14px"></button>
+</section>
+
+<section class="view" id="v-bimg" hidden>
+<h1>رفع الصور بالروابط</h1>
+<p class="sub">ملف CSV أو ZIP فيه: اسم المنتج، رابط الصورة. للمنتج الجديد أضف: القسم الرئيسي، السعر (ريال)</p>
+<div id="bi-bar" style="position:sticky;top:0;z-index:5;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;justify-content:space-around;text-align:center;margin-bottom:14px">
+<div style="color:var(--ok)">تمت<br><b id="bi-done">0</b></div><div style="color:var(--bad)">مرفوضة<br><b id="bi-bad">0</b></div><div style="color:var(--warn)">قيد المعالجة<br><b id="bi-wait">0</b></div></div>
+<div class="card"><label for="bi-file">ملف الروابط</label><input id="bi-file" type="file" accept=".csv,.zip">
+<label class="check"><input id="bi-replace" type="checkbox"> استبدل الصور القديمة للمنتج الموجود</label>
+<p class="hint" id="bi-info" aria-live="polite">أكثر من صورة: افصل الروابط بمسافة داخل الخانة</p></div>
+<div id="bi-list"></div>
+<button type="button" class="main" id="bi-start" hidden style="width:100%;margin-top:14px">بدء الرفع</button>
+<button type="button" id="bi-retry" hidden style="width:100%;margin-top:8px">إعادة محاولة المرفوضة</button>
 </section>
 
 <section class="view" id="v-bedit" hidden>
@@ -784,6 +798,7 @@ function go(viewName) {
 
   if (viewName === "dash") loadDashboard();
 if (viewName === "bulk") populateCatSelect($("bk-allcat"), false);
+  if (viewName === "bimg" && !biStop && localStorage.getItem("biJob")) biWatch(localStorage.getItem("biJob"));
   if (viewName === "cats") { populateParentCatSelect(); renderCatsList(); renderCatImg(); syncOpts(); }
   if (viewName === "prods") loadProducts(true);
   if (viewName === "orders") loadOrders(true);
@@ -929,6 +944,66 @@ showToast(`تم حفظ ${saved} منتج`, !saved);
 } catch (err) { showToast("تعذر الحفظ: " + err.message, true); }
 bkBusy = false; $("bk-save").disabled = $("bk-file").disabled = false; bkCount();
 });
+
+/* ===== رفع الصور بالروابط ===== */
+let biItems = [], biDocs = [], biStop = null;
+const biLabel = { new: "جاهز", queued: "بالانتظار", processing: "جارٍ الرفع", done: "تم", rejected: "مرفوض" };
+function biRender(list) {
+  $("bi-list").replaceChildren(...list.map(x => {
+    const el = createElement("div", "", "card"), st = x.status || "new";
+    el.append(createElement("b", x.country ? `${x.name} (${x.country})` : x.name), createElement("div", `${biLabel[st]} • ${x.links.length} صورة${x.reason ? " — " + x.reason : ""}`, "hint"));
+    const row = createElement("div", "", ""); row.style.cssText = "display:flex;gap:8px;flex-wrap:wrap;margin-top:8px";
+    x.links.forEach(u => { const i = new Image(); i.referrerPolicy = "no-referrer"; i.loading = "lazy"; i.src = u; i.style.cssText = "width:64px;height:64px;object-fit:cover;border-radius:8px"; row.append(i); });
+    el.append(row); return el;
+  }));
+}
+function biWatch(job) {
+  biStop?.();
+  biStop = onSnapshot(query(collection(db, "imageQueue"), where("job", "==", job)), s => {
+    biDocs = s.docs.map(d => ({ ref: d.ref, ...d.data() })).sort((a, b) => a.row - b.row);
+    const n = k => biDocs.filter(x => x.status === k).length;
+    $("bi-done").textContent = n("done"); $("bi-bad").textContent = n("rejected"); $("bi-wait").textContent = n("queued") + n("processing");
+    $("bi-retry").hidden = !n("rejected");
+    biRender(biDocs);
+  }, e => { $("bi-info").textContent = "تعذرت المتابعة: " + e.message; });
+}
+$("bi-file").addEventListener("change", async e => {
+  const file = e.target.files[0]; if (!file) return;
+  try {
+    const rows = bkCSV(await bkRead(file)); await loadCategories();
+    const map = new Map();
+    for (const x of rows) {
+      const name = x["اسم المنتج"]; if (!name) continue;
+      const links = Object.keys(x).filter(k => /رابط.*صور|صور.*رابط|image|url/i.test(k)).flatMap(k => x[k].split(/[\s|؛]+|,(?=https?:)/)).filter(u => /^https?:\/\//i.test(u));
+      const col = re => (x[Object.keys(x).find(k => re.test(k))] || "").trim();
+      let country = x["بلد المنشأ"] || ""; if (/^(يُحدد|يحدد|يُحتاج|يحتاج)/.test(country)) country = "";
+      const uid = col(/معرف|المعرّف|^id$/i);
+      const key = uid || bkNorm(name) + "|" + bkNorm(country);
+      if (map.has(key)) { const m = map.get(key); m.links = [...new Set([...m.links, ...links])]; continue; }
+      const categoryId = bkCat(x["القسم الرئيسي"], x["الفرع"]);
+      map.set(key, { uid, country, usage: x["طريقة الاستخدام"] || "", keywords: x["كلمات البحث (SEO)"] || x["كلمات البحث"] || "", name, links: [...new Set(links)], categoryId, categoryName: cats.find(c => c.id === categoryId)?.name || "", price: parseFloat(x["السعر (ريال)"]) || 10, description: [x["الوصف"] || x["الوصف التسويقي"], x["المميزات"] && "المميزات:\n" + x["المميزات"], x["الاستخدامات"] && "الاستخدامات:\n" + x["الاستخدامات"]].filter(Boolean).join("\n\n") });
+    }
+    biStop?.(); biItems = [...map.values()].filter(x => x.links.length);
+    biRender(biItems);
+    $("bi-done").textContent = $("bi-bad").textContent = $("bi-wait").textContent = 0;
+    $("bi-retry").hidden = true; $("bi-start").hidden = !biItems.length;
+    $("bi-info").textContent = `${biItems.length} منتج جاهز • بدون روابط: ${map.size - biItems.length}`;
+  } catch (err) { $("bi-info").textContent = "تعذر قراءة الملف: " + err.message; }
+  e.target.value = "";
+});
+$("bi-start").addEventListener("click", async () => {
+  $("bi-start").disabled = true;
+  const job = "j" + Date.now(), replace = $("bi-replace").checked, productStatus = $("p-status").options[0].value;
+  try {
+    localStorage.setItem("biJob", job); biWatch(job);
+    for (let i = 0; i < biItems.length; i += 100) {
+      await Promise.all(biItems.slice(i, i + 100).map((x, n) => addDoc(collection(db, "imageQueue"), { ...x, job, replace, productStatus, row: i + n, status: "queued" })));
+    }
+    $("bi-start").hidden = true; $("bi-info").textContent = "السيرفر يشتغل عليها، تقدر تقفل الصفحة";
+  } catch (err) { showToast("تعذر بدء الرفع: " + err.message, true); }
+  $("bi-start").disabled = false;
+});
+$("bi-retry").addEventListener("click", () => biDocs.filter(x => x.status === "rejected").forEach(x => updateDoc(x.ref, { status: "queued", reason: "" })));
 
 /* ===== التعديل الجماعي ===== */
 let beRows = [], beBusy = false;
