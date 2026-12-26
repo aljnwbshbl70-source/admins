@@ -448,7 +448,8 @@ button.danger:hover { background: var(--bad); color: #fff; }
       </form>
 
       <div class="card">
-        <h2>قائمة المنتجات الحالية</h2>
+        <div class="acts" style="justify-content:space-between"><h2 id="pHead">آخر 5 تعديلات</h2><button type="button" class="small" id="pFresh">🔄 تحديث</button></div>
+        <div id="pCats" class="acts" style="margin-bottom:12px"></div>
         <div id="pList" class="item-list"></div>
         <button id="moreBtn" type="button" hidden style="width:100%; margin-top:14px;">عرض المزيد من المنتجات</button>
       </div>
@@ -571,7 +572,7 @@ button.danger:hover { background: var(--bad); color: #fff; }
       </div>
     </section>
 
-    <section class="view" id="v-cust" hidden><h1>الزبائن</h1><p class="sub">عدد الطلبات والمشتريات — المميز من طلب 3 مرات فأكثر</p><button id="hotReset" class="secondary" style="margin-bottom:12px">🔄 إعادة تعيين الأكثر طلباً</button>
+    <section class="view" id="v-cust" hidden><h1>الزبائن</h1><p class="sub">محسوبة من آخر 50 طلباً فقط (لتوفير القراءات) — المميز من طلب 3 مرات فيها</p><button id="hotReset" class="secondary" style="margin-bottom:12px">🔄 إعادة تعيين الأكثر طلباً</button>
 <div class="card"><div id="custList" class="item-list"></div></div></section>
     <section class="view" id="v-fb" hidden><h1>الاقتراحات والبلاغات</h1><div class="grid2"><div class="card"><h2>💡 الاقتراحات</h2><div id="sugList" class="item-list"></div></div><div class="card"><h2>⚠️ البلاغات</h2><div id="repList" class="item-list"></div></div><div class="card"><h2>💬 التعليقات (احذف أي تعليق)</h2><div id="cmList" class="item-list"></div></div></div></section>
     <section class="view" id="v-mine" hidden><h1>طلباتي والتقييمات</h1><p class="sub">تقييم المنتجات والمندوبين وحالة الطلبات</p>
@@ -730,7 +731,7 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 
 const $ = id => document.getElementById(id);
-const PAGE_SIZE = 20;
+const FIRST = 5, NEXT = 15;
 const STATUS_LABELS = { available: "متوفر", soldout: "نافد", hidden: "مخفي" };
 const ORDER_STATUSES = { new: "جديد", buying: "جاري الشراء", bought: "تم الشراء", preparing: "قيد التجهيز", delivering: "في الطريق", done: "تم التسليم", failed: "تعذّر التسليم", cancelled: "ملغي" };
 const UNITS = ["مل", "لتر", "جرام", "كيلو", "حبة", "عبوة", "كرتون", "طقم", "تولة", "أونصة"];
@@ -760,7 +761,7 @@ function createElement(tag, text = "", className = "") {
   return el;
 }
 
-async function bumpCatalog() { try { await updateDoc(doc(db, "settings", "store"), { catalogVersion: Date.now() }); } catch {} }
+async function bumpCatalog(extra = {}) { try { await updateDoc(doc(db, "settings", "store"), { catalogVersion: Date.now(), ...extra }); } catch {} }
 function createButton(text, onClick, extraClass = "") {
   const btn = document.createElement("button");
   btn.type = "button";
@@ -810,15 +811,20 @@ $("themeToggle2").addEventListener("click", toggleTheme);
 syncThemeIcon();
 
 /* ---------- التنقل ---------- */
+const seen = {};
 function go(viewName) {
   document.querySelectorAll(".view").forEach(v => v.hidden = v.id !== "v-" + viewName);
   document.querySelectorAll("#nav button[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === viewName));
   $("side").classList.remove("open");
+  if (["dash", "orders", "cust", "fb", "mine", "offers", "team", "brands", "contacts", "coupons"].includes(viewName)) {
+    if (Date.now() - (seen[viewName] || 0) < 300000) return;
+    seen[viewName] = Date.now();
+  }
 
   if (viewName === "dash") loadDashboard();
 if (viewName === "imp" && !imStop && localStorage.getItem("imJob")) imWatch(localStorage.getItem("imJob"));
   if (viewName === "cats") { populateParentCatSelect(); renderCatsList(); renderCatImg(); syncOpts(); }
-  if (viewName === "prods") loadProducts(true);
+  if (viewName === "prods") loadProducts();
   if (viewName === "orders") loadOrders(true);
   if (viewName === "sets") loadSettings();
   if (viewName === "cust") loadCust();
@@ -891,7 +897,15 @@ const IM_FILTERS = {
   rejected: ["مرفوض", x => x.status === "rejected"]
 };
 const imPending = async () => new Set((await getDocs(query(collection(db, "imageQueue"), where("status", "in", ["queued", "processing"])))).docs.map(d => bkKey(d.data().name, d.data().country)));
-const imExisting = async () => new Map((await getDocs(collection(db, "products"))).docs.map(d => [bkKey(d.data().name, d.data().country), d.id]));
+async function byNames(names) {
+  const list = [...new Set(names.map(n => String(n || "").trim()).filter(Boolean))], out = [];
+  for (let i = 0; i < list.length; i += 30) {
+    const s = await getDocs(query(collection(db, "products"), where("name", "in", list.slice(i, i + 30))));
+    out.push(...s.docs.map(d => ({ id: d.id, ...d.data() })));
+  }
+  return out;
+}
+const imExisting = async names => new Map((await byNames(names)).map(p => [bkKey(p.name, p.country), p.id]));
 
 // هل يدخل هذا المنتج في زر البدء؟
 const imWanted = x => x.status === "rejected" ? false : x.status === "new" ? !imProblem(x) : x.status === "exists" && $("im-addimg").checked && imHasImg(x);
@@ -969,7 +983,7 @@ $("im-file").addEventListener("change", async e => {
   try {
     const rows = bkCSV(await bkRead(file));
     await loadCategories();
-    const existing = await imExisting(), pending = await imPending(), map = new Map();
+    const existing = await imExisting(rows.map(r => r["اسم المنتج"])), pending = await imPending(), map = new Map();
     imDupes = 0;
     for (const x of rows) {
       const name = x["اسم المنتج"]; if (!name) continue;
@@ -1028,7 +1042,7 @@ async function imSave(x, productId) {
 
 async function imAddWithoutImage(x) {
   try {
-    const existing = await imExisting();
+    const existing = await imExisting([x.name]);
     if (!existing.has(bkKey(x.name, x.country))) {
       if (!(x.categoryId && x.price > 0)) throw new Error("حدد القسم والسعر من «تعديل»");
       await imSave({ ...x, files: [], urls: null }); await bumpCatalog();
@@ -1059,6 +1073,7 @@ function imWatch(job) {
     }
     $("im-q").hidden = false;
     imProgress();
+    if (!imBusy && !s.metadata.fromCache && imJob.length && imJob.every(x => x.status === "done")) localStorage.removeItem("imJob");
     if (imBusy) return;
     if ($("im-panel").hidden) imPaintList(); else imPaint();
   }, e => { $("im-info").textContent = "تعذرت المتابعة: " + e.message; });
@@ -1070,7 +1085,7 @@ $("im-start").addEventListener("click", async () => {
   imBusy = true; $("im-start").disabled = $("im-file").disabled = true; imPaint();
   let saved = 0, queued = 0, failed = 0;
   try {
-    const existing = await imExisting();
+    const existing = await imExisting(todo.map(x => x.name));
     const pending = await imPending();
     const job = "j" + Date.now();
     imWatch(job);
@@ -1149,14 +1164,13 @@ el.querySelector("[data-prev]").replaceChildren(...r.files.map(file => { const i
 el.append(createButton("إزالة من القائمة", () => { beRows = beRows.filter(y => y !== r); el.remove(); beCount(); }, "danger"));
 beRows.push(r); $("be-list").append(el);
 }
-const beAll = async () => (await getDocs(collection(db, "products"))).docs.map(d => ({ id: d.id, ...d.data() }));
 $("be-file").addEventListener("change", async e => {
 const file = e.target.files[0]; if (!file || beBusy) return;
 $("be-list").replaceChildren(); beRows = []; beCount(); $("be-info").textContent = "جارٍ قراءة الملف...";
 try {
 const rows = bkCSV(await bkRead(file));
 await loadCategories(); await fetchBrands();
-const all = await beAll(), done = new Set(), missing = [];
+const all = await byNames(rows.map(x => x["اسم المنتج"])), done = new Set(), missing = [];
 for (const x of rows) {
 const n = bkNorm(x["اسم المنتج"]); if (!n || done.has(n)) continue;
 done.add(n);
@@ -1174,7 +1188,7 @@ if (beBusy) return;
 beBusy = true; $("be-save").disabled = $("be-file").disabled = true;
 let saved = 0; const failed = [];
 try {
-const all = await beAll();
+const all = await byNames(beRows.flatMap(r => [r.p.name, r.g("name").value]));
 for (const r of [...beRows]) {
 const name = r.g("name").value.trim();
 try {
@@ -1261,7 +1275,7 @@ $("bi-commit").addEventListener("click", async () => {
     showToast(`تم الحفظ: ${boxPlan.ops.length} منتج (مخفية حتى تنشرها)`);
     $("bi-result").replaceChildren(createElement("p", "✓ تم الحفظ كمخفي. انشرها من قائمة المنتجات عند المراجعة.", ""));
     boxPlan = null;
-    loadProducts(true);
+    dropProducts(); loadProducts();
   } catch (e) { showToast("تعذر الحفظ: " + e.message, true); btn.disabled = false; }
 });
 $("qa-cat").addEventListener("click", () => go("cats"));
@@ -1274,15 +1288,17 @@ async function initApp() {
   $("shell").hidden = false;
   if (appStarted) return;
   appStarted = true;
-  try { ownerEmail = (await getDoc(doc(db, "settings", "store"))).data()?.ownerEmail || OWNER_EMAIL; } catch { ownerEmail = OWNER_EMAIL; }
+  let version = 0;
+  try { const d = (await getDoc(doc(db, "settings", "store"))).data() || {}; ownerEmail = d.ownerEmail || OWNER_EMAIL; version = d.catsVersion || 1; } catch { ownerEmail = OWNER_EMAIL; }
   const isOwner = auth.currentUser?.email === ownerEmail; document.querySelectorAll(".own").forEach(b => b.hidden = !isOwner);
   let first = true;
   onSnapshot(query(collection(db, "orders"), where("status", "==", "new")), snap => {
     $("tile-new").textContent = snap.size; $("tile-new").hidden = !snap.size;
-    if (!first) snap.docChanges().forEach(c => { if (c.type === "added") { beep(); showToast("🔔 طلب جديد وصل!"); if (!$("v-orders").hidden) loadOrders(true); } });
+    if (!first) snap.docChanges().forEach(c => { if (c.type === "added") { seen.orders = seen.dash = 0; beep(); showToast("🔔 طلب جديد وصل!"); if (!$("v-orders").hidden) loadOrders(true); } });
     first = false;
   }, () => {});
-  try { await loadCategories(); } catch (err) { showToast("تعذر تحميل الأقسام: " + err.message, true); }
+  try { await loadCategories(version); } catch (err) { showToast("تعذر تحميل الأقسام: " + err.message, true); }
+  onSnapshot(doc(db, "settings", "store"), s => { if (!s.metadata.hasPendingWrites) syncProducts(s.data()?.catalogVersion); }, () => {});
   go("dash");
 }
 
@@ -1311,7 +1327,7 @@ if (REQUIRE_LOGIN) {
       $("loginMsg").textContent = "خطأ في البريد أو كلمة المرور";
     }
   });
-  $("logout").addEventListener("click", () => signOut(auth));
+  $("logout").addEventListener("click", () => { localStorage.removeItem("admP"); localStorage.removeItem("admCats"); signOut(auth); });
 } else {
   initApp();
 }
@@ -1370,9 +1386,15 @@ async function loadDashboard() {
 }
 
 /* ---------- الأقسام ---------- */
-async function loadCategories() {
-  const snap = await getDocs(collection(db, "categories"));
-  cats = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+async function loadCategories(version) {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem("admCats")); } catch {}
+  if (version && saved?.v === version) cats = saved.cats;
+  else {
+    const snap = await getDocs(collection(db, "categories"));
+    cats = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    try { if (version) localStorage.setItem("admCats", JSON.stringify({ v: version, cats })); else localStorage.removeItem("admCats"); } catch {}
+  }
   populateCatSelect($("p-cat"), false);
   populateCatSelect($("fcat"), true);
   populateParentCatSelect();
@@ -1485,7 +1507,7 @@ $("cForm").addEventListener("submit", async e => {
   try {
     if (editCatId) await updateDoc(doc(db, "categories", editCatId), payload);
     else await addDoc(collection(db, "categories"), { ...payload, createdAt: serverTimestamp() });
-    await bumpCatalog();
+    await bumpCatalog({ catsVersion: Date.now() });
     showToast("تم حفظ القسم بنجاح");
     resetCatForm();
     await loadCategories();
@@ -1527,7 +1549,7 @@ $("c-cancel").addEventListener("click", resetCatForm);
 async function toggleCatStatus(cat) {
   try {
     await updateDoc(doc(db, "categories", cat.id), { active: cat.active === false });
-    await bumpCatalog();
+    await bumpCatalog({ catsVersion: Date.now() });
     await loadCategories();
     renderCatsList();
   } catch (err) { showToast("فشل التعديل", true); }
@@ -1538,7 +1560,7 @@ async function deleteCategory(cat) {
   if (!confirm(`هل أنت متأكد من حذف القسم "${cat.name}"؟`)) return;
   try {
     await deleteDoc(doc(db, "categories", cat.id));
-    await bumpCatalog();
+    await bumpCatalog({ catsVersion: Date.now() });
     showToast("تم حذف القسم");
     await loadCategories();
     renderCatsList();
@@ -1546,36 +1568,127 @@ async function deleteCategory(cat) {
 }
 
 /* ---------- المنتجات ---------- */
-function buildProductsQuery() {
+const pCache = new Map(); // مفتاح العرض -> { list, last, lastId, more }
+// الكاش محفوظ في الجهاز: v إصدار الكتالوج، mark وقت آخر تعديل وصلنا، count عدد المنتجات
+let meta = { v: null, mark: null, count: null };
+try { const c = JSON.parse(localStorage.getItem("admP")); if (c) { meta = c.meta; c.views.forEach(([k, x]) => pCache.set(k, x)); } } catch {}
+function saveCache() {
+  const views = [...pCache].filter(([k]) => !JSON.parse(k).q).map(([k, x]) => [k, { list: x.list, lastId: x.lastId, more: x.more }]);
+  try { localStorage.setItem("admP", JSON.stringify({ meta, views })); } catch { localStorage.removeItem("admP"); }
+}
+function dropProducts() { pCache.clear(); meta.mark = meta.count = null; saveCache(); }
+const RECENT = JSON.stringify({ q: "", cat: "", country: "" });
+const secs = t => t?.seconds || 0;
+const countProducts = async () => (await getCountFromServer(collection(db, "products"))).data().count;
+
+function mergeProduct(id, p) {
+  for (const [key, st] of pCache) {
+    const f = JSON.parse(key), i = st.list.findIndex(x => x.id === id);
+    const fits = p && !f.q && (!f.cat || p.categoryId === f.cat || cats.find(c => c.id === p.categoryId)?.parentId === f.cat)
+      && (!f.country || (p.country || "") === (f.country === "__none__" ? "" : f.country));
+    if (key === RECENT) {
+      if (i >= 0) st.list.splice(i, 1);
+      if (p) st.list.unshift(p);
+      st.list.length = Math.min(st.list.length, FIRST);
+    } else if (i >= 0) p && (fits || f.q) ? st.list[i] = p : st.list.splice(i, 1);
+    else if (fits) st.list.unshift(p);
+  }
+}
+function repaint() {
+  const f = pFilter(), st = pCache.get(JSON.stringify(f));
+  if (st) paintProducts(f, st); else if (!$("v-prods").hidden) loadProducts();
+}
+
+// يشتغل فقط إذا تغيّر إصدار الكتالوج: يقرأ المنتجات المعدّلة وحدها
+let syncing = Promise.resolve();
+function syncProducts(v) {
+  syncing = syncing.then(async () => {
+    if (!v || v === meta.v) return;
+    if (!pCache.size || !meta.mark) { dropProducts(); meta.v = v; return saveCache(); }
+    const snap = await getDocs(query(collection(db, "products"), where("updatedAt", ">", new Timestamp(meta.mark, 0)), orderBy("updatedAt"), limit(50)));
+    const count = await countProducts();
+    const added = snap.docs.filter(d => secs(d.data().createdAt) > meta.mark).length;
+    // تغييرات كثيرة أو منتج محذوف من جهاز ثاني: نفرّغ الكاش ونقرأ من جديد
+    if (snap.size === 50 || (meta.count !== null && count !== meta.count + added)) dropProducts();
+    else {
+      snap.docs.forEach(d => mergeProduct(d.id, { id: d.id, ...d.data() }));
+      meta.mark = Math.max(meta.mark, ...snap.docs.map(d => secs(d.data().updatedAt)));
+    }
+    meta.v = v; meta.count = count; saveCache(); repaint();
+  }).catch(e => console.warn("sync", e));
+}
+let pSeq = 0, pBusy = false;
+const pFilter = () => ({ q: $("q").value.trim(), cat: $("fcat").value, country: $("fcountry").value });
+function buildProductsQuery({ q, cat, country }, last, n) {
   const conds = [];
-  const searchVal = $("q").value.trim();
-  const selectedCat = $("fcat").value;
-
-  if (searchVal) conds.push(where("name", ">=", searchVal), where("name", "<=", searchVal + "\uf8ff"), orderBy("name"));
-  else if (selectedCat) conds.push(where("categoryId", "==", selectedCat));
-  else conds.push(orderBy("createdAt", "desc"));
-
-  if (lastProdDoc) conds.push(startAfter(lastProdDoc));
-  conds.push(limit(PAGE_SIZE));
+  if (q) conds.push(where("name", ">=", q), where("name", "<=", q + "\uf8ff"), orderBy("name"));
+  else {
+    if (cat) conds.push(where("categoryId", "in", [cat, ...cats.filter(c => c.parentId === cat).map(c => c.id)].slice(0, 30)));
+    if (country) conds.push(where("country", "==", country === "__none__" ? "" : country));
+    if (!cat && !country) conds.push(orderBy("updatedAt", "desc"));
+  }
+  if (last) conds.push(startAfter(last));
+  conds.push(limit(n));
   return query(collection(db, "products"), ...conds);
 }
 
-async function loadProducts(reset = false) {
-  if (reset) { products = []; lastProdDoc = null; $("pList").replaceChildren(); }
-  if ($("fcountry") && $("fcountry").value) return loadProductsByCountry();
+function paintProducts(f, st) {
+  products = st.list;
+  const recent = !f.q && !f.cat && !f.country;
+  $("pHead").textContent = f.q ? "نتائج البحث" : f.cat ? imCatName(f.cat) : f.country ? "حسب البلد" : "آخر 5 تعديلات";
+  $("pCats").replaceChildren(
+    ...(recent ? [] : [createButton("↩ آخر التعديلات", () => { $("q").value = $("fcat").value = $("fcountry").value = ""; loadProducts(); }, "secondary")]),
+    ...cats.filter(c => (c.parentId || "") === f.cat).sort((a, b) => (a.order || 0) - (b.order || 0))
+      .map(c => createButton("📁 " + c.name, () => { $("q").value = ""; $("fcat").value = c.id; loadProducts(); })));
+  $("pList").replaceChildren(...(st.list.length ? st.list.map(renderProductRow) : [createElement("p", "لا توجد منتجات.", "hint")]));
+  $("moreBtn").hidden = recent || !st.more;
+  $("moreBtn").disabled = false;
+  $("moreBtn").textContent = "عرض المزيد";
+}
+
+// reset = عرض القسم (من الذاكرة إن سبق فتحه) ، false = المزيد ، fresh = إعادة القراءة
+async function loadProducts(reset = true, fresh = false) {
+  const f = pFilter(), key = JSON.stringify(f);
+  if (fresh) pCache.delete(key);
+  await syncing;
+  if (reset && pCache.has(key)) { pSeq++; pBusy = false; return paintProducts(f, pCache.get(key)); }
+  if (!reset && pBusy) return;
+  const seq = ++pSeq, st = (!reset && pCache.get(key)) || { list: [], last: null, more: false };
+  const n = st.lastId ? NEXT : FIRST;
+  pBusy = true;
+  if (reset) { $("pList").replaceChildren(createElement("p", "جارٍ التحميل...", "hint")); $("moreBtn").hidden = true; }
+  else { $("moreBtn").disabled = true; $("moreBtn").textContent = "جاري تحميل المزيد..."; }
   try {
-    const snap = await getDocs(buildProductsQuery());
-    snap.docs.forEach(d => {
-      const p = { id: d.id, ...d.data() };
-      products.push(p);
-      $("pList").append(renderProductRow(p));
-    });
-    lastProdDoc = snap.docs[snap.docs.length - 1] || lastProdDoc;
-    $("moreBtn").hidden = snap.docs.length < PAGE_SIZE;
-    if (!products.length) $("pList").replaceChildren(createElement("p", "لا توجد منتجات تطابق البحث.", "hint"));
+    // بعد إعادة فتح الصفحة نسترجع موضع التوقف (قراءة واحدة)
+    if (st.lastId && !st.last) { const d = await getDoc(doc(db, "products", st.lastId)); if (d.exists()) st.last = d; else { st.list = []; st.lastId = null; } }
+    const snap = await getDocs(buildProductsQuery(f, st.last, n));
+    if (seq !== pSeq) return;
+    const have = new Set(st.list.map(x => x.id));
+    st.list.push(...snap.docs.filter(d => !have.has(d.id)).map(d => ({ id: d.id, ...d.data() })));
+    st.last = snap.docs[snap.docs.length - 1] || st.last;
+    st.lastId = st.last?.id || null;
+    st.more = snap.docs.length === n;
+    pCache.set(key, st);
+    if (!meta.mark) meta.mark = Math.max(0, ...snap.docs.map(d => secs(d.data().updatedAt))) || null;
+    if (meta.count === null) meta.count = await countProducts();
+    saveCache();
+    paintProducts(f, st);
   } catch (err) {
+    if (seq !== pSeq) return;
+    $("moreBtn").disabled = false; $("moreBtn").textContent = "عرض المزيد";
+    if (reset) $("pList").replaceChildren(createElement("p", "تعذر التحميل، اضغط 🔄", "hint"));
     showToast("تعذر تحميل المنتجات: " + err.message, true);
-  }
+  } finally { if (seq === pSeq) pBusy = false; }
+}
+
+// بعد أي تعديل: نقرأ المنتج المعدّل وحده (قراءة واحدة) بدل إعادة تحميل القائمة
+async function touchProduct(id) {
+  try {
+    const d = await getDoc(doc(db, "products", id));
+    const p = d.exists() ? { id, ...d.data() } : null;
+    if (!d.exists() && meta.count !== null) meta.count--;
+    mergeProduct(id, p); saveCache(); repaint();
+  } catch (e) { showToast("حُفظ، لكن تعذر تحديث القائمة: " + e.message, true); }
 }
 
 /* ---------- بلد المنشأ: فلترة وحفظ مباشر لكل منتج ---------- */
@@ -1584,19 +1697,13 @@ function fillCountrySelects() {
   if (fc && !fc.options.length) {
     fc.append(new Option("كل البلدان", ""), new Option("بدون بلد", "__none__"));
     COUNTRIES.forEach(([n, f]) => fc.append(new Option(`${f} ${n}`, `${f} ${n}`)));
-    fc.addEventListener("change", () => loadProducts(true));
+    fc.addEventListener("change", () => { $("q").value = ""; loadProducts(); });
   }
 }
-async function loadProductsByCountry() {
-  try {
-    const snap = await getDocs(collection(db, "products"));
-    const c = $("fcountry").value, q = $("q").value.trim().toLowerCase();
-    const list = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(p =>
-      (c === "__none__" ? !p.country : p.country === c) && (!q || (p.name || "").toLowerCase().includes(q)));
-    products = list;
-    $("pList").replaceChildren(...(list.length ? list.map(renderProductRow) : [createElement("p", "لا توجد منتجات تطابق الفلتر.", "hint")]));
-    $("moreBtn").hidden = true;
-  } catch (err) { showToast("تعذر تحميل المنتجات: " + err.message, true); }
+async function freshProduct(id) {
+  try { const d = await getDoc(doc(db, "products", id)); if (d.exists()) return { id, ...d.data() }; showToast("المنتج انحذف", true); touchProduct(id); }
+  catch (e) { showToast("تعذر فتح المنتج: " + e.message, true); }
+  return null;
 }
 function renderProductRow(prod) {
   const row = createElement("div", "", "item");
@@ -1620,7 +1727,7 @@ function renderProductRow(prod) {
   const acts = createElement("div", "", "acts");
   acts.append(
     createButton("👁️ معاينة", () => previewProductModal(prod)),
-    createButton("تعديل", () => prod.vip ? openVipForm(prod) : openForm(prod)),
+    createButton("تعديل", async () => { const p = await freshProduct(prod.id); if (p) p.vip ? openVipForm(p) : openForm(p); }),
     createButton("نسخ", () => { openForm(prod); editProdId = null; $("pTitle").textContent = "منتج جديد (نسخة)"; $("p-name").value = prod.name + " (نسخة)"; }),
     createButton(prod.status === "hidden" ? "إظهار" : "إخفاء", () => toggleProductStatus(prod)),
     createButton("📋 ترميز", () => copyText(prodSnippet(prod))),
@@ -1632,7 +1739,7 @@ function renderProductRow(prod) {
   if (prod.country && !COUNTRIES.some(([n, f]) => `${f} ${n}` === prod.country)) cs.append(new Option(prod.country, prod.country));
   cs.value = prod.country || "";
   const csave = createButton("💾 حفظ البلد", async () => {
-    try { await updateDoc(doc(db, "products", prod.id), { country: cs.value }); await bumpCatalog(); prod.country = cs.value; showToast("تم حفظ بلد المنشأ ✓"); }
+    try { await updateDoc(doc(db, "products", prod.id), { country: cs.value, updatedAt: serverTimestamp() }); await bumpCatalog(); touchProduct(prod.id); showToast("تم حفظ بلد المنشأ ✓"); }
     catch (e) { showToast("تعذر الحفظ: " + e.message, true); }
   }, "main");
   const cline = createElement("div", "", "");
@@ -1643,17 +1750,13 @@ function renderProductRow(prod) {
   return row;
 }
 
-$("searchBtn").addEventListener("click", () => loadProducts(true));
+$("searchBtn").addEventListener("click", () => loadProducts(true, true));
 fillCountrySelects();
 $("p-useScale").addEventListener("change", () => { $("p-kiloBox").hidden = !$("p-useScale").checked; });
-let _pDeb = null;
-onSnapshot(collection(db, "products"), () => {
-  clearTimeout(_pDeb);
-  _pDeb = setTimeout(() => { if (!$("v-prods").hidden) loadProducts(true); }, 800);
-});
-$("q").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); loadProducts(true); } });
-$("fcat").addEventListener("change", () => loadProducts(true));
+$("q").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); loadProducts(true, true); } });
+$("fcat").addEventListener("change", () => { $("q").value = ""; loadProducts(); });
 $("moreBtn").addEventListener("click", () => loadProducts(false));
+$("pFresh").addEventListener("click", () => loadProducts(true, true));
 
 function addSizeRow(data = {}) {
   const row = createElement("div", "", "size-row");
@@ -1876,11 +1979,11 @@ $("pForm").addEventListener("submit", async e => {
 
   try {
     if (editProdId) await updateDoc(doc(db, "products", editProdId), payload);
-    else await addDoc(collection(db, "products"), { ...payload, createdAt: serverTimestamp() });
+    const savedId = editProdId || (await addDoc(collection(db, "products"), { ...payload, createdAt: serverTimestamp() })).id;
     await bumpCatalog();
     showToast("تم حفظ المنتج بنجاح!");
     $("pForm").hidden = true;
-    loadProducts(true);
+    touchProduct(savedId);
   } catch (err) {
     showToast("خطأ أثناء حفظ المنتج: " + err.message, true);
   }
@@ -1888,9 +1991,9 @@ $("pForm").addEventListener("submit", async e => {
 
 async function toggleProductStatus(product) {
   try {
-    await updateDoc(doc(db, "products", product.id), { status: product.status === "hidden" ? "available" : "hidden" });
+    await updateDoc(doc(db, "products", product.id), { status: product.status === "hidden" ? "available" : "hidden", updatedAt: serverTimestamp() });
     await bumpCatalog();
-    loadProducts(true);
+    touchProduct(product.id);
   } catch (err) { showToast("فشل تعديل الحالة", true); }
 }
 
@@ -1901,7 +2004,7 @@ async function deleteProduct(product) {
     await bumpCatalog();
     if (product.vip) await deleteDoc(doc(db, "vipPages", product.id)).catch(() => {});
     showToast("تم الحذف بنجاح");
-    loadProducts(true);
+    touchProduct(product.id);
   } catch (err) { showToast("فشل حذف المنتج", true); }
 }
 
@@ -2004,7 +2107,7 @@ $("vForm").addEventListener("submit", async e => {
     vEditId = id;
     showToast("تم حفظ المنتج VIP ✓");
     $("vForm").hidden = true;
-    loadProducts(true);
+    touchProduct(id);
   } catch (err) { showToast("خطأ أثناء الحفظ: " + err.message, true); }
 });
 
@@ -2150,7 +2253,9 @@ async function loadOrders(reset = false) {
   if (statusFilter) conds.push(where("status", "==", statusFilter));
   else { if (from) conds.push(where("createdAt", ">=", from)); if (to) conds.push(where("createdAt", "<=", to)); conds.push(orderBy("createdAt", "desc")); }
   if (lastOrderDoc) conds.push(startAfter(lastOrderDoc));
-  conds.push(limit(PAGE_SIZE));
+  const n = lastOrderDoc ? NEXT : FIRST;
+  conds.push(limit(n));
+  if (!reset) { $("oMore").disabled = true; $("oMore").textContent = "جاري تحميل المزيد..."; }
 
   try {
     const snap = await getDocs(query(collection(db, "orders"), ...conds));
@@ -2164,13 +2269,14 @@ async function loadOrders(reset = false) {
       $("oList").append(renderOrderRow(order));
     });
     lastOrderDoc = snap.docs[snap.docs.length - 1] || lastOrderDoc;
-    $("oMore").hidden = snap.docs.length < PAGE_SIZE;
+    $("oMore").hidden = snap.docs.length < n;
     if (!orders.length) $("oList").replaceChildren(createElement("p", "لا توجد طلبات متوفرة.", "hint"));
     const live = orders.filter(o => o.status !== "cancelled");
     $("o-sum").textContent = orders.length ? `المعروض: ${orders.length} طلب • المبيعات (بدون الملغي): ${Math.round(live.reduce((a, o) => a + (Number(o.total) || 0), 0) * 100) / 100} ر.س` : "";
   } catch (err) {
     showToast("خطأ في تحميل الطلبات: " + err.message, true);
   }
+  $("oMore").disabled = false; $("oMore").textContent = "عرض المزيد من الطلبات";
 }
 $("o-status").addEventListener("change", () => loadOrders(true));
 $("o-q").addEventListener("input", e => { const v = e.target.value.trim().toLowerCase(); document.querySelectorAll("#oList .ocard").forEach(r => { r.hidden = !!v && !(r.dataset.s || "").includes(v); }); });
@@ -2264,7 +2370,7 @@ function showOrderDetailsModal(ord) {
 async function loadCust() {
   const box = $("custList"); box.replaceChildren(createElement("p", "جارٍ التحميل...", "hint"));
   try {
-    const [os, cs] = await Promise.all([getDocs(collection(db, "orders")), getDocs(collection(db, "customers"))]);
+    const [os, cs] = await Promise.all([getDocs(query(collection(db, "orders"), orderBy("createdAt", "desc"), limit(50))), { docs: [] }]);
     const m = {}; cs.docs.forEach(d => { m[d.data().phone || d.id] = { name: d.data().name, uid: d.id, n: 0, sum: 0 }; });
     os.docs.forEach(d => { const o = d.data(), k = o.phone || "—"; if (!m[k]) m[k] = { name: o.customerName, n: 0, sum: 0 }; m[k].n++; if (o.status !== "cancelled") m[k].sum += Number(o.total) || 0; });
     const l = Object.entries(m).sort((a, b) => b[1].n - a[1].n);
@@ -2276,7 +2382,7 @@ async function loadFb() {
   loadCmGrouped();
   for (const [col, id] of [["suggestions", "sugList"], ["reports", "repList"]]) {
     const box = $(id);
-    try { const s = await getDocs(collection(db, col)); const l = s.docs.sort((a, b) => (b.data().createdAt?.seconds || 0) - (a.data().createdAt?.seconds || 0));
+    try { const s = await getDocs(query(collection(db, col), orderBy("createdAt", "desc"), limit(15))); const l = s.docs.sort((a, b) => (b.data().createdAt?.seconds || 0) - (a.data().createdAt?.seconds || 0));
       box.replaceChildren(...(l.length ? l.map(d => { const x = d.data(), r = createElement("div", "", "item"), inf = createElement("div", "", "info");
         inf.append(createElement("b", x.name || "زائر"), createElement("div", (x.pname ? "على منتج: " + x.pname + "\n" : "") + (x.type === "product" ? "🛍️ منتج مقترح: " : (x.type && x.type !== "general" ? "[" + x.type + "] " : "")) + x.text + (x.image ? "\n" + x.image : ""), "meta")); inf.querySelector(".meta").style.whiteSpace = "pre-wrap"; if (x.reply) inf.append(createElement("div", "↩️ " + x.reply, "meta"));
         r.append(inf, createButton("رد", async () => { const t = prompt("اكتب الرد (يشوفه العميل):", x.reply || ""); if (t !== null) { await updateDoc(doc(db, col, d.id), { reply: t.trim() }); loadFb(); } }), createButton("حذف", async () => { await deleteDoc(doc(db, col, d.id)); loadFb(); }, "danger")); return r; }) : [createElement("p", "لا يوجد.", "hint")]));
@@ -2286,7 +2392,7 @@ async function loadFb() {
 /* ---------- طلباتي والتقييمات ---------- */
 async function loadMine() {
   try {
-    const [rs, os] = await Promise.all([getDocs(collection(db, "ratings")), getDocs(collection(db, "orders"))]);
+    const [rs, os] = await Promise.all([getDocs(query(collection(db, "ratings"), orderBy("createdAt", "desc"), limit(15))), getDocs(query(collection(db, "orders"), orderBy("createdAt", "desc"), limit(5)))]);
     const rats = rs.docs.map(d => d.data()).sort((x, y) => (y.createdAt?.seconds || 0) - (x.createdAt?.seconds || 0));
     const fill = (box, arr, label) => box.replaceChildren(...(arr.length ? arr.map(r => {
       const it = createElement("div", "", "item"), inf = createElement("div", "", "info");
@@ -2308,7 +2414,7 @@ async function loadMine() {
 async function loadCmGrouped() {
   const box = $("cmList");
   try {
-    const s = await getDocs(collection(db, "comments"));
+    const s = await getDocs(query(collection(db, "comments"), orderBy("createdAt", "desc"), limit(15)));
     const byP = {};
     s.docs.map(d => ({ id: d.id, ...d.data() })).sort((x, y) => (x.createdAt?.seconds || 0) - (y.createdAt?.seconds || 0)).forEach(x => {
       const pk = x.pid || x.pname || "—";
@@ -2383,7 +2489,7 @@ $("hotReset").addEventListener("click", async () => {
 /* ---------- العروض والردود على الاقتراحات ---------- */
 async function loadOffers() {
   try {
-    const os = await getDocs(collection(db, "offers"));
+    const os = await getDocs(query(collection(db, "offers"), orderBy("createdAt", "desc"), limit(5)));
     const offs = os.docs.map(d => ({ id: d.id, ...d.data() })).sort((x, y) => (y.createdAt?.seconds || 0) - (x.createdAt?.seconds || 0)).slice(0, 30);
     $("ofList").replaceChildren(...(offs.length ? offs.map(o => {
       const it = createElement("div", "", "item"), inf = createElement("div", "", "info");
@@ -2391,7 +2497,7 @@ async function loadOffers() {
       inf.append(createElement("b", `${o.kind === "discount" ? "🏷️" : "🎁"} ${o.title || ""}`), createElement("div", st, "meta"));
       it.append(inf); return it;
     }) : [createElement("p", "لا توجد عروض بعد.", "hint")]));
-    const ss = await getDocs(query(collection(db, "suggestions"), orderBy("createdAt", "desc"), limit(30)));
+    const ss = await getDocs(query(collection(db, "suggestions"), orderBy("createdAt", "desc"), limit(5)));
     $("sgList").replaceChildren(...(ss.docs.length ? ss.docs.map(d => {
       const s = d.data(), it = createElement("div", "", "item"), inf = createElement("div", "", "info");
       inf.append(createElement("b", `${s.name || "زبون"} — ${s.phone || ""}`), createElement("div", s.text || "", "meta"));
@@ -2417,7 +2523,7 @@ $("of-send").addEventListener("click", async () => {
 });
 
 async function loadTeam() {
-  try { const rat = {}; (await getDocs(collection(db, "orders"))).docs.forEach(o => { const x = o.data(); if (x.courier && x.rating) (rat[x.courier] ??= []).push(x.rating); });
+  try { const rat = {}; (await getDocs(query(collection(db, "orders"), orderBy("createdAt", "desc"), limit(50)))).docs.forEach(o => { const x = o.data(); if (x.courier && x.rating) (rat[x.courier] ??= []).push(x.rating); });
     const rt = n => rat[n] ? ` — ⭐ ${(rat[n].reduce((a, b) => a + b, 0) / rat[n].length).toFixed(1)} (${rat[n].length} تقييم)` : ""; const s = await getDocs(collection(db, "staff"));
     $("tList").replaceChildren(...(s.docs.length ? s.docs.map(d => { const r = createElement("div", "", "item"), inf = createElement("div", "", "info"); inf.append(createElement("b", (d.data().role === "courier" ? "🚚 " : "🔑 ") + d.data().username + rt(d.data().username)));
       const data = d.data(), suspendedNow = data.active === false;
@@ -2487,7 +2593,7 @@ async function recompressAll() {
     for (const d of ps.docs) { const p = d.data(), up = {}, imgs = [];
       for (const u of p.images || []) imgs.push(await redo(u)); if (imgs.some((u, i) => u !== p.images[i])) up.images = imgs;
       if (p.loc) { const big = await redo(p.loc.big), zoom = await redo(p.loc.zoom); if (big !== p.loc.big || zoom !== p.loc.zoom) up.loc = { ...p.loc, big, zoom }; }
-      if (Object.keys(up).length) await updateDoc(d.ref, up); say(`المنتجات ${++n}/${ps.size}`); }
+      if (Object.keys(up).length) await updateDoc(d.ref, { ...up, updatedAt: serverTimestamp() }); say(`المنتجات ${++n}/${ps.size}`); }
     const cs = await getDocs(collection(db, "categories")); n = 0;
     for (const d of cs.docs) { const u = await redo(d.data().image); if (u !== d.data().image) await updateDoc(d.ref, { image: u }); say(`الأقسام ${++n}/${cs.size}`); }
     const sd = doc(db, "settings", "store"), sv = (await getDoc(sd)).data() || {}, up = {};
@@ -2785,6 +2891,7 @@ $("gdAdd").addEventListener("click", () => guideForm());
 /* ---------- تصدير CSV (كل المنتجات) ---------- */
 async function exportDataCSV() {
   try {
+    if (!confirm("التصدير يقرأ كل المنتجات (قراءة لكل منتج). تكمل؟")) return;
     const snap = await getDocs(collection(db, "products"));
     if (snap.empty) { showToast("لا توجد منتجات لتصديرها", true); return; }
     const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
