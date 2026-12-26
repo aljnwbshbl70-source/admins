@@ -882,6 +882,62 @@ const find = (n, p) => cats.find(c => bkNorm(c.name) === bkNorm(n) && (!p || c.p
 const m = find(main);
 return ((sub && m && find(sub, m)) || m)?.id || "";
 }
+/* ===== قراءة كل حقول المنتج من الملف. الخانة الفارغة لا تدخل في النتيجة ===== */
+const bkNum = v => Number(String(v ?? "").replace(/[٠-٩]/g, c => "٠١٢٣٤٥٦٧٨٩".indexOf(c)).replace("٫", ".").trim()) || 0;
+const bkYes = v => /^(نعم|ايه|1|true|yes)$/i.test(String(v).trim());
+const bkList = v => String(v || "").split("|").map(t => t.trim()).filter(Boolean);
+const UNIT_ALIAS = { "جم": "جرام", "غ": "جرام", "غرام": "جرام", "جرامات": "جرام", "كجم": "كيلو", "كغ": "كيلو", "ml": "مل", "g": "جرام", "kg": "كيلو" };
+function bkFields(x, warn) {
+  const d = {}, text = (col, key) => { if (x[col]) d[key] = x[col]; };
+  text("طريقة الاستخدام", "usage"); text("رابط الفيديو", "video"); text("الشارة", "badge");
+  if (x["كلمات البحث (SEO)"] || x["كلمات البحث"]) d.keywords = x["كلمات البحث (SEO)"] || x["كلمات البحث"];
+  const desc = [x["الوصف"] || x["الوصف التسويقي"], x["المميزات"] && "المميزات:\n" + x["المميزات"], x["الاستخدامات"] && "الاستخدامات:\n" + x["الاستخدامات"]].filter(Boolean).join("\n\n");
+  if (desc) d.description = desc;
+  if (x["السعر قبل الخصم"]) d.oldPrice = bkNum(x["السعر قبل الخصم"]);
+  if (x["ضمن العروض"]) d.offer = bkYes(x["ضمن العروض"]);
+  if (x["مميز"]) d.featured = bkYes(x["مميز"]);
+  const st = { "متوفر": "available", "نافد": "soldout", "مخفي": "hidden" }[x["الحالة"]];
+  if (st) d.status = st; else if (x["الحالة"]) warn.push("حالة غير معروفة: " + x["الحالة"]);
+  // الأحجام: 100 مل=45=10 | 200 مل=80
+  const sizes = [];
+  for (const part of bkList(x["الأحجام"])) {
+    const [label, price, stock] = part.split("=").map(t => t.trim());
+    const m = /^([\d٠-٩.٫]+)\s*(.*)$/.exec(label), amount = m ? bkNum(m[1]) : 1, raw = (m ? m[2] : label).trim();
+    const unit = UNIT_ALIAS[raw] || raw || "حبة";
+    if (!(bkNum(price) > 0) || !(amount > 0) || !UNITS.includes(unit)) { warn.push("حجم غير مفهوم: " + part); continue; }
+    sizes.push({ amount, unit, label: `${amount} ${unit}`, price: bkNum(price), stock: stock ? bkNum(stock) : 10 });
+  }
+  if (x["سعر الكيلو"]) {
+    d.useScale = true; d.kiloPrice = bkNum(x["سعر الكيلو"]);
+    if (!sizes.length && d.kiloPrice > 0) sizes.push({ amount: 1, unit: "كيلو", label: "1 كيلو", price: d.kiloPrice, stock: 10 });
+  }
+  if (sizes.length) { d.sizes = sizes; d.minPrice = Math.min(...sizes.map(z => z.price)); }
+  // النكهات: عود=0=https://... | مسك=5
+  const flavors = bkList(x["النكهات"]).map(part => {
+    const [name, extra, ...img] = part.split("=").map(t => t.trim()), image = img.join("=");
+    return { name, extraPrice: bkNum(extra), image: /^https:\/\//i.test(image) ? image : "" };
+  }).filter(f => f.name);
+  if (flavors.length) d.flavors = flavors;
+  if (x["الماركة"]) {
+    const b = (brands || []).find(b => bkNorm(b.name) === bkNorm(x["الماركة"]));
+    if (b) { d.brandId = b.id; d.brandName = b.name; } else warn.push("ماركة غير مضافة: " + x["الماركة"]);
+  }
+  if (x["فرع المحل"] || x["صورة الرف"]) d.loc = { branch: x["فرع المحل"] || "", big: x["صورة الرف"] || "", zoom: x["صورة مقربة"] || "", x: 50, y: 50 };
+  return d;
+}
+
+/* تعديل منتج الملف بنفس نموذج «إضافة منتج» */
+let imDraft = null;
+const HOSTED = u => /^https:\/\/i\.ibb\.co\//.test(u);
+function imOpenForm(x) {
+  const price = x.price > 0 ? [{ amount: 1, unit: "حبة", label: "1 حبة", price: x.price, stock: 10 }] : [];
+  go("prods");
+  openForm({ sizes: price, status: $("im-status").value, ...x.data, name: x.name, country: x.country, categoryId: x.categoryId, images: [...(x.data.images || []), ...x.links] });
+  editProdId = null; imDraft = x;
+  $("pTitle").textContent = "تعديل منتج من الملف";
+  $("p-save").textContent = "حفظ في قائمة الاستيراد";
+}
+
 /* ===== استيراد المنتجات (الإضافة الجماعية + رفع الصور بالروابط) ===== */
 let imItems = [], imJob = [], imStop = null, imBusy = false, imFilter = "all", imShown = 30, imDupes = 0;
 const IM_LABEL = { new: "جديد", exists: "موجود بالمتجر", queued: "بانتظار البوت", processing: "جارٍ رفع الصور", done: "تم ✓", rejected: "مرفوض" };
@@ -941,13 +997,16 @@ function imCard(x) {
   const cls = x.status === "rejected" || imProblem(x) ? "badge hidden" : x.status === "done" ? "badge available" : "badge";
   meta.append(createElement("span", IM_LABEL[x.status], cls), createElement("span", [x.country, imCatName(x.categoryId) || "بدون قسم", `${x.price || 0} ر.س`].filter(Boolean).join(" • ")));
   info.append(createElement("b", x.name), meta);
+  if (x.note) info.append(createElement("div", "⚠️ " + x.note, "hint"));
+  const extra = [x.data?.sizes && `أحجام: ${x.data.sizes.length}`, x.data?.flavors && `نكهات: ${x.data.flavors.length}`].filter(Boolean).join(" • ");
+  if (extra) info.append(createElement("div", extra, "hint"));
   if (x.reason) info.append(createElement("div", x.reason, "hint"));
   el.append(img, info);
   if (imBusy || !["new", "exists", "rejected"].includes(x.status)) return el;
 
   const acts = createElement("div", "", "acts"), edit = createElement("div", "", "im-edit");
   edit.hidden = true;
-  acts.append(createButton("تعديل", () => { edit.hidden = !edit.hidden; if (!edit.firstChild) imEditor(edit, x); }, "secondary"));
+  acts.append(createButton("تعديل", () => { if (x.status === "new" && x.data) return imOpenForm(x); edit.hidden = !edit.hidden; if (!edit.firstChild) imEditor(edit, x); }, "secondary"));
   if (x.status === "rejected") acts.append(createButton("أضفه بدون صورة", () => imAddWithoutImage(x)));
   acts.append(createButton("إزالة", () => {
     if (x.ref) deleteDoc(x.ref).catch(e => showToast("تعذر الحذف: " + e.message, true));
@@ -982,7 +1041,7 @@ $("im-file").addEventListener("change", async e => {
   $("im-info").textContent = "جارٍ تحليل الملف...";
   try {
     const rows = bkCSV(await bkRead(file));
-    await loadCategories();
+    await loadCategories(); await fetchBrands().catch(() => {});
     const existing = await imExisting(rows.map(r => r["اسم المنتج"])), pending = await imPending(), map = new Map();
     imDupes = 0;
     for (const x of rows) {
@@ -991,11 +1050,13 @@ $("im-file").addEventListener("change", async e => {
       const links = Object.keys(x).filter(k => /رابط.*صور|صور.*رابط|image|url/i.test(k)).flatMap(k => x[k].split(/[\s|؛]+|,(?=https?:)/)).filter(u => /^https?:\/\//i.test(u));
       const key = bkKey(name, country);
       if (map.has(key)) { imDupes++; const m = map.get(key); m.links = [...new Set([...m.links, ...links])]; continue; }
+      const warn = [], data = bkFields(x, warn);
       map.set(key, {
+        data, note: warn.join(" • "),
         name, country, links: [...new Set(links)], files: [], urls: null, reason: "",
         status: pending.has(key) ? "queued" : existing.has(key) ? "exists" : "new",
         categoryId: bkCat(x["القسم الرئيسي"], x["الفرع"]),
-        price: parseFloat(x["السعر (ريال)"]) || 0,
+        price: data.minPrice || bkNum(x["السعر (ريال)"]),
         usage: x["طريقة الاستخدام"] || "",
         keywords: x["كلمات البحث (SEO)"] || x["كلمات البحث"] || "",
         description: [x["الوصف"] || x["الوصف التسويقي"], x["المميزات"] && "المميزات:\n" + x["المميزات"], x["الاستخدامات"] && "الاستخدامات:\n" + x["الاستخدامات"]].filter(Boolean).join("\n\n")
@@ -1031,12 +1092,13 @@ async function imSave(x, productId) {
   if (productId) {
     await updateDoc(doc(db, "products", productId), { images: arrayUnion(...images), updatedAt: serverTimestamp() });
   } else {
-    await addDoc(collection(db, "products"), {
+    return await addDoc(collection(db, "products"), {
       name: x.name, categoryId: x.categoryId, categoryName: imCatName(x.categoryId), brandId: "", brandName: "",
       description: x.description, usage: x.usage, country: x.country, keywords: x.keywords, images,
       sizes: [{ amount: 1, unit: "حبة", label: "1 حبة", price: x.price, stock: 10 }], flavors: [], minPrice: x.price,
-      status: $("im-status").value, code: makeCode("PRD"), createdAt: serverTimestamp(), updatedAt: serverTimestamp()
-    });
+      status: $("im-status").value, code: makeCode("PRD"), createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      ...x.data, images: [...(x.data?.images || []), ...images]
+    }).then(r => r.id);
   }
 }
 
@@ -1097,10 +1159,13 @@ $("im-start").addEventListener("click", async () => {
         if (pending.has(key)) { x.status = "queued"; continue; }
         if (productId && !(imHasImg(x) && $("im-addimg").checked)) { x.status = "exists"; continue; }
         if (!x.files.length && x.links.length) {
+          // المنتج يُنشأ بكل حقوله، والبوت يضيف له الصور فقط
+          const id = productId || await imSave({ ...x, files: [], urls: null }, "");
+          existing.set(key, id);
           await addDoc(collection(db, "imageQueue"), {
             name: x.name, country: x.country, links: x.links, categoryId: x.categoryId, categoryName: imCatName(x.categoryId), price: x.price,
             description: x.description, usage: x.usage, keywords: x.keywords,
-            known: true, productId, job, replace: false, productStatus: $("im-status").value, row: row++, status: "queued"
+            known: true, productId: id, job, replace: false, productStatus: $("im-status").value, row: row++, status: "queued"
           });
           x.status = "queued"; queued++; localStorage.setItem("imJob", job);
         } else {
@@ -1110,7 +1175,7 @@ $("im-start").addEventListener("click", async () => {
         x.reason = "";
       } catch (e) { failed++; x.reason = e.message; }
     }
-    if (saved) await bumpCatalog();
+    if (saved || queued) await bumpCatalog();
     showToast(`حُفظ ${saved} • أُرسل للبوت ${queued}${failed ? " • تعذر " + failed : ""}`, failed > 0);
   } catch (err) { showToast("تعذر البدء: " + err.message, true); }
   imBusy = false; $("im-file").disabled = false; imPaint();
@@ -1133,7 +1198,13 @@ const g = k => el.querySelector(`[data-k="${k}"]`);
 populateCatSelect(g("categoryId"), false);
 g("brandId").append(new Option("بدون ماركة", ""), ...brands.map(b => new Option(b.name, b.id)));
 [...$("p-status").options].forEach(o => g("status").append(new Option(o.text, o.value)));
-const r = { p, el, g, files: [], urls: null, edits: [], prices: [] };
+const warn = [], more = bkFields(x, warn), extra = {};
+for (const k of ["sizes", "minPrice", "flavors", "useScale", "kiloPrice", "loc"]) if (k in more) extra[k] = more[k];
+for (const k of ["offer", "featured", "status", "video", "badge", "oldPrice"]) if (k in more) extra[k] = more[k];
+if (more.brandId) Object.assign(extra, { brandId: more.brandId, brandName: more.brandName });
+const notes = [extra.sizes && `الأحجام تُستبدل (${extra.sizes.length})`, extra.flavors && `النكهات تُستبدل (${extra.flavors.length})`, ...warn].filter(Boolean);
+if (notes.length) el.append(createElement("p", notes.join(" • "), "hint"));
+const r = { p, el, g, extra, files: [], urls: null, edits: [], prices: [] };
 el.querySelectorAll("[data-k]").forEach(i => {
 const k = i.dataset.k, check = i.type === "checkbox";
 if (check) i.checked = !!p[k]; else i.value = p[k] || (k === "status" ? "available" : "");
@@ -1205,6 +1276,7 @@ if ((p.sizes || []).length !== r.prices.length) throw new Error("الأحجام 
 data.sizes = p.sizes.map((z, n) => Number(r.prices[n].value) !== Number(r.p.sizes[n].price) ? { ...z, price: Number(r.prices[n].value) } : z);
 data.minPrice = Math.min(...data.sizes.map(z => z.price));
 }
+Object.assign(data, r.extra);
 if (r.files.length) {
 if (!r.urls) {
 const urls = [];
@@ -1914,6 +1986,7 @@ function renderLoc() {
 $("p-locBigF").addEventListener("change", async e => { const u = await uploadImageToServer(e.target.files[0]); if (u) { locState.big = u; renderLoc(); } e.target.value = ""; });
 $("p-locZoomF").addEventListener("change", async e => { const u = await uploadImageToServer(e.target.files[0]); if (u) { locState.zoom = u; renderLoc(); } e.target.value = ""; });
 function openForm(product = null) {
+  imDraft = null; $("p-save").textContent = "حفظ المنتج";
   editProdId = product ? product.id : null;
   currentImages = [...(product?.images || [])];
 
@@ -1947,7 +2020,7 @@ function openForm(product = null) {
   $("pForm").scrollIntoView({ behavior: "smooth" });
 }
 $("newBtn").addEventListener("click", () => openForm(null));
-$("p-cancel").addEventListener("click", () => { $("pForm").hidden = true; });
+$("p-cancel").addEventListener("click", () => { $("pForm").hidden = true; if (imDraft) { imDraft = null; go("imp"); } });
 
 $("pForm").addEventListener("submit", async e => {
   e.preventDefault();
@@ -1976,6 +2049,15 @@ $("pForm").addEventListener("submit", async e => {
     code: (products.find(x => x.id === editProdId) || {}).code || makeCode("PRD"),
     updatedAt: serverTimestamp()
   };
+
+  if (imDraft) {
+    const x = imDraft, { code, updatedAt, ...data } = payload;
+    data.images = currentImages.filter(HOSTED);
+    Object.assign(x, { data, name: data.name, country: data.country, categoryId: data.categoryId, fallbackCat: false, description: data.description, usage: data.usage, keywords: data.keywords, price: data.minPrice, links: currentImages.filter(u => !HOSTED(u)), note: "" });
+    imDraft = null; $("pForm").hidden = true; go("imp"); imPaint();
+    showToast("حُفظ في القائمة، اضغط «إضافة الكل» لنشره");
+    return;
+  }
 
   try {
     if (editProdId) await updateDoc(doc(db, "products", editProdId), payload);
